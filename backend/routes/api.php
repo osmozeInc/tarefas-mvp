@@ -26,6 +26,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/social/state', [AiAssistentController::class, 'socialState']);
     Route::get('/social/search', [AiAssistentController::class, 'searchUsers']);
     Route::post('/social/action', [AiAssistentController::class, 'socialAction']);
+    Route::get('/social/profile/{target}', [AiAssistentController::class, 'userProfile']);
 
     // Usuário, Perfil, Push e Notificações
     Route::get('/user', [AuthController::class, 'me']);

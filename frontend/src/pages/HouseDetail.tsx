@@ -1,7 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { HouseDetailSkeleton } from '../components/Skeletons';
 import { useParams, useNavigate } from 'react-router-dom';
-import { cache } from '../services/cache';
 import {
   ArrowLeft,
   Plus,
@@ -9,7 +7,6 @@ import {
   CheckCircle2,
   Copy,
   Check,
-  UserMinus,
   Settings,
   Search,
   Trophy,
@@ -22,11 +19,17 @@ import {
   StickyNote,
   X,
   ChevronDown,
+  ChevronUp,
   Zap,
+  RotateCcw,
+  AlertTriangle,
 } from 'lucide-react';
 import api from '../services/api';
+import { cache } from '../services/cache';
 import { useAuth } from '../contexts/AuthContext';
+import { HouseDetailSkeleton } from '../components/Skeletons';
 import { ItemModal } from '../components/ItemModal';
+import { MemberProfileModal } from '../components/MemberProfileModal';
 import { SpaceIcon, SPACE_ICON_OPTIONS, normalizeIconKey } from '../components/SpaceIcon';
 
 export const HouseDetail: React.FC = () => {
@@ -66,6 +69,15 @@ export const HouseDetail: React.FC = () => {
   const [houseIcon, setHouseIcon] = useState('folder');
   const [selectedMemberIds, setSelectedMemberIds] = useState<number[]>([]);
   const [savingHouse, setSavingHouse] = useState(false);
+
+  // Dashboard: Perfil do participante, seções recolhíveis e convite de amigos com confirmação
+  const [selectedMember, setSelectedMember] = useState<any | null>(null);
+  const [membersExpanded, setMembersExpanded] = useState(false);
+  const [editSpaceExpanded, setEditSpaceExpanded] = useState(false);
+  const [friendsList, setFriendsList] = useState<any[]>([]);
+  const [confirmAddFriend, setConfirmAddFriend] = useState<any | null>(null);
+  const [addingFriend, setAddingFriend] = useState(false);
+  const [dashboardMsg, setDashboardMsg] = useState('');
 
   // Estado do Chat
   const [chatInput, setChatInput] = useState('');
@@ -137,6 +149,7 @@ export const HouseDetail: React.FC = () => {
 
     if (tab === 'dashboard') {
       loadStats();
+      api.get('/social/state').then((res) => setFriendsList(res.data?.friends || [])).catch(() => {});
     }
     if (tab === 'chat') {
       loadMessages();
@@ -211,13 +224,33 @@ export const HouseDetail: React.FC = () => {
 
   const handleRoleChange = async (memberId: number, role: string) => {
     await api.patch(`/houses/${id}/members/${memberId}/role`, { role });
-    loadData(true);
+    setSelectedMember((prev: any) => (prev && prev.id === memberId ? { ...prev, role } : prev));
+    await loadData(true);
   };
 
-  const handleRemoveMember = async (memberId: number, memberName: string) => {
-    if (!window.confirm(`Remover ${memberName} deste espaço?`)) return;
+  const handleRemoveMember = async (memberId: number) => {
     await api.delete(`/houses/${id}/members/${memberId}`);
-    loadData(true);
+    setSelectedMember(null);
+    await loadData(true);
+  };
+
+  const handleConfirmAddFriendToSpace = async () => {
+    if (!confirmAddFriend || addingFriend) return;
+    setAddingFriend(true);
+    try {
+      await api.post('/social/action', {
+        action: 'send_space_invite',
+        target_id: confirmAddFriend.id,
+        house_id: Number(id),
+      });
+      const label = confirmAddFriend.nickname || confirmAddFriend.name;
+      setConfirmAddFriend(null);
+      setDashboardMsg(`Convite enviado para ${label}! A entrada ocorre após o aceite.`);
+      setTimeout(() => setDashboardMsg(''), 3500);
+      await loadData(true);
+    } finally {
+      setAddingFriend(false);
+    }
   };
 
   const handleLeaveHouse = async () => {
@@ -254,17 +287,6 @@ export const HouseDetail: React.FC = () => {
   const spacesWithCurrent =
     house && !allSpaces.some((s: any) => s.id === house.id) ? [house, ...allSpaces] : allSpaces;
 
-  // Todos os contatos conhecidos nos outros espaços para adicionar/remover facilmente na edição do espaço
-  const knownContacts = useMemo(() => {
-    const map = new Map<number, { id: number; name: string; email: string }>();
-    spacesWithCurrent.forEach((s: any) => {
-      s?.members?.forEach((m: any) => {
-        if (m.id !== user?.id) map.set(m.id, m);
-      });
-    });
-    return Array.from(map.values());
-  }, [spacesWithCurrent, user?.id]);
-
   // Filtragem e Ordenação Estrita: 1º Tarefas (por urgência) -> 2º Listas -> 3º Notas
   const { sortedTasksOnly, sortedListsOnly, sortedNotesOnly, totalFiltered } = useMemo(() => {
     const now = new Date();
@@ -278,7 +300,12 @@ export const HouseDetail: React.FC = () => {
         if (!t.completed_at) return false;
       } else {
         if (t.completed_at) return false;
-        if (statusFilter === 'mine' && t.assigned_to !== user?.id) return false;
+        if (statusFilter === 'mine') {
+          const isAssigned =
+            t.assigned_to === user?.id ||
+            (Array.isArray(t.assignees) && t.assignees.some((a: any) => a.id === user?.id));
+          if (!isAssigned) return false;
+        }
       }
 
       if (typeFilter !== 'all' && normalizedType !== typeFilter) return false;
@@ -304,22 +331,18 @@ export const HouseDetail: React.FC = () => {
     const tList = filtered
       .filter((t) => t.type !== 'list' && t.type !== 'note')
       .sort((a, b) => {
-        // 1. Em foco primeiro
         const focusA = a.in_progress_by && !a.completed_at ? 1 : 0;
         const focusB = b.in_progress_by && !b.completed_at ? 1 : 0;
         if (focusA !== focusB) return focusB - focusA;
 
-        // 2. Prioridade (Alta > Média > Baixa)
         const pA = weight[a.priority] || 2;
         const pB = weight[b.priority] || 2;
         if (pA !== pB) return pB - pA;
 
-        // 3. Prazo mais próximo
         const dA = a.due_date ? new Date(a.due_date).getTime() : Number.MAX_SAFE_INTEGER;
         const dB = b.due_date ? new Date(b.due_date).getTime() : Number.MAX_SAFE_INTEGER;
         if (dA !== dB) return dA - dB;
 
-        // 4. Ordem alfabética
         return String(a.title || '').localeCompare(String(b.title || ''), 'pt-BR');
       });
 
@@ -372,7 +395,6 @@ export const HouseDetail: React.FC = () => {
               <ArrowLeft className="h-4 w-4" /> Voltar
             </button>
 
-            {/* Lado direito dedicado 100% ao Ícone e Nome do Espaço */}
             <div className="flex items-center gap-1.5 text-slate-900">
               <SpaceIcon icon={house.icon} className="h-4 w-4 text-indigo-600" />
               <h1 className="text-sm font-bold">{house.name}</h1>
@@ -412,7 +434,6 @@ export const HouseDetail: React.FC = () => {
               />
             </div>
 
-            {/* Todos os filtros renderizados com <span className="text-[11px] font-medium"> idênticos */}
             <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
               {[
                 { id: 'all', label: 'Tudo' },
@@ -433,7 +454,6 @@ export const HouseDetail: React.FC = () => {
                 </button>
               ))}
 
-              {/* Select "Quando" com sobreposição transparente (mesma fonte e altura dos botões) */}
               <div
                 className={`relative inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium transition ${
                   whenFilter !== 'all'
@@ -456,7 +476,6 @@ export const HouseDetail: React.FC = () => {
                 </select>
               </div>
 
-              {/* Select "Tipos" com sobreposição transparente (mesma fonte e altura dos botões) */}
               <div
                 className={`relative inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium transition ${
                   typeFilter !== 'all'
@@ -482,7 +501,7 @@ export const HouseDetail: React.FC = () => {
         )}
       </div>
 
-      {/* ABA 1: ITENS ORDENADOS (1º Tarefas -> 2º Listas em 2 colunas -> 3º Notas em 2 colunas) */}
+      {/* ABA 1: ITENS ORDENADOS */}
       {tab === 'tasks' && (
         <div className="flex-1 space-y-4 px-4 pb-4 pt-1">
           {totalFiltered === 0 ? (
@@ -496,91 +515,108 @@ export const HouseDetail: React.FC = () => {
             </div>
           ) : (
             <>
-              {/* 1. TAREFAS (Largura total, sem bolinhas ou emojis, ordenadas por urgência) */}
-                {sortedTasksOnly.length > 0 && (
-                  <div className="space-y-2">
-                    {sortedTasksOnly.map((task) => {
-                      const isInProgress = Boolean(task.in_progress_by && !task.completed_at);
-                      const isLoading = loadingTaskId === task.id;
+              {sortedTasksOnly.length > 0 && (
+                <div className="space-y-2">
+                  {sortedTasksOnly.map((task) => {
+                    const isInProgress = Boolean(task.in_progress_by && !task.completed_at);
+                    const isLoading = loadingTaskId === task.id;
+                    const assigneeNames =
+                      Array.isArray(task.assignees) && task.assignees.length > 0
+                        ? task.assignees.map((a: any) => a.name).join(', ')
+                        : task.assignee?.name || '';
 
-                      const card = (
-                        <div
-                          onClick={() => !isLoading && openDetailModal(task)}
-                          className={`flex cursor-pointer items-center justify-between gap-3 p-3.5 transition active:scale-[0.99] ${
-                            isLoading
-                              ? 'card-loading-inner bg-white'
-                              : isInProgress
-                              ? 'rounded-2xl border-2 border-amber-300 bg-amber-50/90 shadow-2xs'
-                              : 'rounded-2xl border border-slate-200/80 bg-white shadow-2xs'
-                          }`}
-                        >
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5">
-                              {isInProgress && <Zap className="h-3.5 w-3.5 shrink-0 text-amber-600" />}
-                              <p
-                                className={`truncate text-sm font-semibold ${
-                                  task.completed_at ? 'line-through text-slate-400' : 'text-slate-800'
-                                }`}
-                              >
-                                {task.title}
-                              </p>
-                            </div>
-                            <p className="mt-0.5 text-[11px] text-slate-400">
-                              Tarefa
-                              {task.due_date
-                                ? ` • ${new Date(task.due_date).toLocaleDateString('pt-BR', { timeZone: 'UTC' })}`
-                                : ''}
-                              {task.assignee ? ` • ${task.assignee.name}` : ''}
+                    const card = (
+                      <div
+                        onClick={() => !isLoading && openDetailModal(task)}
+                        className={`flex cursor-pointer items-center justify-between gap-3 p-3.5 transition active:scale-[0.99] ${
+                          isLoading
+                            ? 'card-loading-inner bg-white'
+                            : isInProgress
+                            ? 'rounded-2xl border-2 border-amber-300 bg-amber-50/90 shadow-2xs'
+                            : 'rounded-2xl border border-slate-200/80 bg-white shadow-2xs'
+                        }`}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            {isInProgress && <Zap className="h-3.5 w-3.5 shrink-0 text-amber-600" />}
+                            <p
+                              className={`truncate text-sm font-semibold ${
+                                task.completed_at ? 'line-through text-slate-400' : 'text-slate-800'
+                              }`}
+                            >
+                              {task.title}
                             </p>
                           </div>
+                          <p className="mt-0.5 truncate text-[11px] text-slate-400">
+                            {task.completed_at
+                              ? `Concluída por ${task.completer?.nickname || task.completer?.name || 'Usuário'}`
+                              : `Tarefa${
+                                  task.due_date
+                                    ? ` • ${new Date(task.due_date).toLocaleDateString('pt-BR', { timeZone: 'UTC' })}`
+                                    : ''
+                                }${assigneeNames ? ` • ${assigneeNames}` : ''}`}
+                          </p>
+                        </div>
 
-                          {canInteract && !task.completed_at && (
-                            <div className="flex shrink-0 items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
-                              {isInProgress ? (
-                                <button
-                                  type="button"
-                                  disabled={isLoading}
-                                  onClick={() => handleTaskAction('stop_progress', task.id)}
-                                  className="rounded-lg border border-amber-300 bg-white p-1.5 text-amber-700 hover:bg-amber-100 disabled:opacity-40"
-                                  title="Pausar foco"
-                                >
-                                  <Pause className="h-3.5 w-3.5" />
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  disabled={isLoading}
-                                  onClick={() => handleTaskAction('start_progress', task.id)}
-                                  className="flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-40"
-                                >
-                                  <Play className="h-3 w-3" /> Focar
-                                </button>
-                              )}
+                        {canInteract && (
+                          <div className="flex shrink-0 items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                            {task.completed_at ? (
                               <button
                                 type="button"
                                 disabled={isLoading}
-                                onClick={() => setCompletingTask(task)}
-                                className="flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-40"
+                                onClick={() => handleTaskAction('uncomplete', task.id)}
+                                className="flex items-center gap-1 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-700 hover:bg-amber-100 disabled:opacity-40"
                               >
-                                <CheckCircle2 className="h-3.5 w-3.5" /> Concluir
+                                <RotateCcw className="h-3.5 w-3.5" /> Reabrir
                               </button>
-                            </div>
-                          )}
-                        </div>
-                      );
+                            ) : (
+                              <>
+                                {isInProgress ? (
+                                  <button
+                                    type="button"
+                                    disabled={isLoading}
+                                    onClick={() => handleTaskAction('stop_progress', task.id)}
+                                    className="rounded-lg border border-amber-300 bg-white p-1.5 text-amber-700 hover:bg-amber-100 disabled:opacity-40"
+                                    title="Pausar foco"
+                                  >
+                                    <Pause className="h-3.5 w-3.5" />
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    disabled={isLoading}
+                                    onClick={() => handleTaskAction('start_progress', task.id)}
+                                    className="flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-40"
+                                  >
+                                    <Play className="h-3 w-3" /> Focar
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  disabled={isLoading}
+                                  onClick={() => setCompletingTask(task)}
+                                  className="flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-40"
+                                >
+                                  <CheckCircle2 className="h-3.5 w-3.5" /> Concluir
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
 
-                      return isLoading ? (
-                        <div key={task.id} className="card-loading-wrap shadow-sm">
-                          {card}
-                        </div>
-                      ) : (
-                        <React.Fragment key={task.id}>{card}</React.Fragment>
-                      );
-                    })}
-                  </div>
-                )}
+                    return isLoading ? (
+                      <div key={task.id} className="card-loading-wrap shadow-sm">
+                        {card}
+                      </div>
+                    ) : (
+                      <React.Fragment key={task.id}>{card}</React.Fragment>
+                    );
+                  })}
+                </div>
+              )}
 
-              {/* 2. LISTAS (Metade da largura da tela: grid-cols-2) */}
               {sortedListsOnly.length > 0 && (
                 <div className="grid grid-cols-2 gap-2.5">
                   {sortedListsOnly.map((listItem) => (
@@ -601,7 +637,6 @@ export const HouseDetail: React.FC = () => {
                 </div>
               )}
 
-              {/* 3. NOTAS (Metade da largura da tela: grid-cols-2) */}
               {sortedNotesOnly.length > 0 && (
                 <div className="grid grid-cols-2 gap-2.5">
                   {sortedNotesOnly.map((note) => (
@@ -684,7 +719,7 @@ export const HouseDetail: React.FC = () => {
             </>
           )}
 
-          {/* MODAL DE ADICIONAR PARTICIPANTE */}
+          {/* MODAL DE ADICIONAR PARTICIPANTE POR CÓDIGO */}
           {inviteModalOpen && (
             <div
               onClick={() => setInviteModalOpen(false)}
@@ -848,10 +883,15 @@ export const HouseDetail: React.FC = () => {
         </div>
       )}
 
-      {/* ABA 3: DASHBOARD, CÓDIGO DO ESPAÇO E EDIÇÃO COMPLETA */}
+      {/* ABA 3: DASHBOARD, CÓDIGO DO ESPAÇO E EDIÇÃO */}
       {tab === 'dashboard' && stats && (
         <div className="space-y-4 p-4">
-          {/* Código de Convite do Espaço (Movido do Header para o Dashboard) */}
+          {dashboardMsg && (
+            <div className="rounded-xl bg-emerald-50 p-3 text-xs font-medium text-emerald-700">
+              {dashboardMsg}
+            </div>
+          )}
+
           <div className="flex items-center justify-between rounded-2xl bg-white p-4 shadow-2xs">
             <div>
               <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
@@ -907,180 +947,252 @@ export const HouseDetail: React.FC = () => {
             </div>
           </div>
 
+          {/* RANKING DA SEMANA (Apelido preto + #ID cinza ao lado, estilo Discord) */}
           {stats.ranking?.length > 0 && (
             <div className="rounded-2xl bg-white p-4 shadow-2xs">
               <div className="mb-3 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-400">
                 <Trophy className="h-3.5 w-3.5 text-amber-500" /> Ranking da Semana
               </div>
-              <div className="space-y-2">
-                {stats.ranking.map((member: any, idx: number) => (
-                  <div key={member.id} className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-slate-700">
-                      {idx + 1}º {member.name}
-                    </span>
-                    <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 font-semibold text-emerald-700">
-                      {member.completed_week_count} concluídas
-                    </span>
-                  </div>
-                ))}
+              <div className="space-y-1.5">
+                {stats.ranking.map((member: any, idx: number) => {
+                  const fullMember = house.members?.find((hm: any) => hm.id === member.id);
+                  const displayNick = member.nickname || fullMember?.nickname || member.name;
+
+                  return (
+                    <div
+                      key={member.id}
+                      onClick={() =>
+                        setSelectedMember({
+                          id: member.id,
+                          name: member.name,
+                          nickname: displayNick,
+                          avatar: fullMember?.avatar,
+                          role: fullMember?.pivot?.role || 'resident',
+                        })
+                      }
+                      className="flex cursor-pointer items-center justify-between rounded-xl px-2 py-1.5 text-xs transition hover:bg-slate-50 active:bg-slate-100"
+                    >
+                      <div className="flex min-w-0 items-baseline gap-1.5">
+                        <span className="font-bold text-slate-500">{idx + 1}º</span>
+                        <span className="truncate font-semibold text-slate-950">{displayNick}</span>
+                        <span className="shrink-0 font-mono text-[11px] text-slate-400">
+                          #{member.id}
+                        </span>
+                      </div>
+                      <span className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-0.5 font-semibold text-emerald-700">
+                        {member.completed_week_count} concluídas
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
 
+          {/* PARTICIPANTES (Minimizado por padrão; expande ao clicar) */}
           <div className="rounded-2xl bg-white p-4 shadow-2xs">
-            <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-400">
-              Participantes e Permissões ({house.members.length})
-            </h3>
-            <div className="space-y-3">
-              {house.members.map((m: any) => (
-                <div key={m.id} className="flex items-center justify-between text-xs">
-                  <div>
-                    <p className="font-semibold text-slate-800">
-                      {m.name} {m.id === user?.id && <span className="text-indigo-600">(Você)</span>}
-                    </p>
-                    <p className="text-[11px] text-slate-400">{m.email}</p>
-                  </div>
+            <button
+              type="button"
+              onClick={() => setMembersExpanded((prev) => !prev)}
+              className="flex w-full items-center justify-between text-left"
+            >
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                Participantes ({house.members.length})
+              </span>
+              {membersExpanded ? (
+                <ChevronUp className="h-4 w-4 text-slate-400" />
+              ) : (
+                <ChevronDown className="h-4 w-4 text-slate-400" />
+              )}
+            </button>
 
-                  {isOwner && m.id !== user?.id ? (
-                    <div className="flex items-center gap-1.5">
-                      <select
-                        value={m.pivot.role}
-                        onChange={(e) => handleRoleChange(m.id, e.target.value)}
-                        className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-medium"
-                      >
-                        <option value="owner">Admin</option>
-                        <option value="resident">Membro</option>
-                        <option value="guest">Visitante</option>
-                      </select>
-                      <button
-                        onClick={() => handleRemoveMember(m.id, m.name)}
-                        className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
-                        title="Remover participante"
-                      >
-                        <UserMinus className="h-4 w-4" />
-                      </button>
+            {membersExpanded && (
+              <div className="mt-3 space-y-1 border-t border-slate-100 pt-2">
+                {house.members.map((m: any) => {
+                  const displayNick = m.nickname || m.name;
+
+                  return (
+                    <div
+                      key={m.id}
+                      onClick={() =>
+                        setSelectedMember({
+                          id: m.id,
+                          name: m.name,
+                          nickname: m.nickname,
+                          avatar: m.avatar,
+                          role: m.pivot?.role || 'resident',
+                        })
+                      }
+                      className="flex cursor-pointer items-center justify-between rounded-xl px-2 py-2 transition hover:bg-slate-50 active:bg-slate-100"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-slate-950">
+                          {displayNick}
+                        </p>
+                        <p className="font-mono text-[11px] text-slate-400">{m.name}</p>
+                      </div>
+
+                      <span className="shrink-0 rounded-md bg-slate-100 px-2.5 py-1 text-[10px] font-bold uppercase text-slate-600">
+                        {m.pivot?.role === 'owner'
+                          ? 'Admin'
+                          : m.pivot?.role === 'resident'
+                          ? 'Membro'
+                          : 'Visitante'}
+                      </span>
                     </div>
-                  ) : (
-                    <span className="rounded-md bg-slate-100 px-2.5 py-1 text-[10px] font-bold uppercase text-slate-600">
-                      {m.pivot.role === 'owner' ? 'Admin' : m.pivot.role === 'resident' ? 'Membro' : 'Visitante'}
-                    </span>
-                  )}
-                </div>
-              ))}
-            </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
-          {/* EDIÇÃO COMPLETA DO ESPAÇO: Ícone, Nome, Descrição e Participantes */}
+          {/* EDITAR ESPAÇO (Minimizado por padrão; expande ao clicar) */}
           {isOwner ? (
-            <form onSubmit={handleUpdateHouse} className="space-y-4 rounded-2xl bg-white p-4 shadow-2xs">
-              <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-400">
-                <Settings className="h-3.5 w-3.5" /> Editar Espaço
-              </div>
+            <div className="rounded-2xl bg-white p-4 shadow-2xs">
+              <button
+                type="button"
+                onClick={() => setEditSpaceExpanded((prev) => !prev)}
+                className="flex w-full items-center justify-between text-left"
+              >
+                <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-400">
+                  <Settings className="h-3.5 w-3.5" /> Editar Espaço
+                </span>
+                {editSpaceExpanded ? (
+                  <ChevronUp className="h-4 w-4 text-slate-400" />
+                ) : (
+                  <ChevronDown className="h-4 w-4 text-slate-400" />
+                )}
+              </button>
 
-              <div>
-                <label className="mb-1.5 block text-[11px] font-medium text-slate-500">
-                  Ícone do Espaço
-                </label>
-                <div className="grid grid-cols-10 gap-1.5">
-                  {SPACE_ICON_OPTIONS.map((opt) => {
-                    const IconComp = opt.icon;
-                    const active = houseIcon === opt.id;
-                    return (
-                      <button
-                        type="button"
-                        key={opt.id}
-                        onClick={() => setHouseIcon(opt.id)}
-                        title={opt.label}
-                        className={`flex h-8 w-8 items-center justify-center rounded-lg border transition ${
-                          active
-                            ? 'border-indigo-600 bg-indigo-50 text-indigo-600'
-                            : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-50'
-                        }`}
-                      >
-                        <IconComp className="h-4 w-4" />
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div>
-                <label className="mb-1 block text-[11px] font-medium text-slate-500">
-                  Nome do Espaço
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={houseName}
-                  onChange={(e) => setHouseName(e.target.value)}
-                  placeholder="Nome do espaço"
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-[11px] font-medium text-slate-500">
-                  Descrição
-                </label>
-                <input
-                  type="text"
-                  value={houseDesc}
-                  onChange={(e) => setHouseDesc(e.target.value)}
-                  placeholder="Descrição do espaço"
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
-                />
-              </div>
-
-              {knownContacts.length > 0 && (
-                <div>
-                  <label className="mb-1.5 block text-[11px] font-medium text-slate-500">
-                    Gerenciar Participantes Conhecidos
-                  </label>
-                  <div className="flex flex-wrap gap-1.5">
-                    {knownContacts.map((person) => {
-                      const selected = selectedMemberIds.includes(person.id);
-                      return (
-                        <button
-                          type="button"
-                          key={person.id}
-                          onClick={() =>
-                            setSelectedMemberIds(
-                              selected
-                                ? selectedMemberIds.filter((mId) => mId !== person.id)
-                                : [...selectedMemberIds, person.id]
-                            )
-                          }
-                          className={`rounded-full px-3 py-1 text-xs font-medium transition ${
-                            selected
-                              ? 'bg-indigo-600 text-white'
-                              : 'border border-slate-200 bg-slate-50 text-slate-600'
-                          }`}
-                        >
-                          {person.name}
-                        </button>
-                      );
-                    })}
+              {editSpaceExpanded && (
+                <form
+                  onSubmit={handleUpdateHouse}
+                  className="mt-4 space-y-4 border-t border-slate-100 pt-4"
+                >
+                  <div>
+                    <label className="mb-1.5 block text-[11px] font-medium text-slate-500">
+                      Ícone do Espaço
+                    </label>
+                    <div className="grid grid-cols-10 gap-1.5">
+                      {SPACE_ICON_OPTIONS.map((opt) => {
+                        const IconComp = opt.icon;
+                        const active = houseIcon === opt.id;
+                        return (
+                          <button
+                            type="button"
+                            key={opt.id}
+                            onClick={() => setHouseIcon(opt.id)}
+                            title={opt.label}
+                            className={`flex h-8 w-8 items-center justify-center rounded-lg border transition ${
+                              active
+                                ? 'border-indigo-600 bg-indigo-50 text-indigo-600'
+                                : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-50'
+                            }`}
+                          >
+                            <IconComp className="h-4 w-4" />
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
-              )}
 
-              <div className="flex gap-2 pt-1">
-                <button
-                  type="submit"
-                  disabled={savingHouse}
-                  className="flex-1 rounded-xl bg-slate-900 py-2.5 text-xs font-semibold text-white"
-                >
-                  {savingHouse ? 'Salvando...' : 'Salvar Alterações'}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleDeleteHouse}
-                  className="rounded-xl bg-red-50 px-4 py-2.5 text-xs font-semibold text-red-600"
-                >
-                  Excluir Espaço
-                </button>
-              </div>
-            </form>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-slate-500">
+                      Nome do Espaço
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={houseName}
+                      onChange={(e) => setHouseName(e.target.value)}
+                      placeholder="Nome do espaço"
+                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-slate-500">
+                      Descrição
+                    </label>
+                    <input
+                      type="text"
+                      value={houseDesc}
+                      onChange={(e) => setHouseDesc(e.target.value)}
+                      placeholder="Descrição do espaço"
+                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                    />
+                  </div>
+
+                  {/* ADICIONAR AMIGOS AO ESPAÇO */}
+                  <div className="space-y-2 border-t border-slate-100 pt-3">
+                    <label className="block text-[11px] font-semibold text-slate-600">
+                      Adicionar Amigos
+                    </label>
+                    {friendsList.length === 0 ? (
+                      <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-3 text-[11px] text-slate-400">
+                        Você ainda não possui amigos conectados na aba Social.
+                      </p>
+                    ) : (
+                      <div className="space-y-1.5">
+                        {friendsList.map((friend) => {
+                          const alreadyInSpace = house.members?.some(
+                            (hm: any) => hm.id === friend.id
+                          );
+                          const friendNick = friend.nickname || friend.name;
+
+                          return (
+                            <div
+                              key={friend.id}
+                              className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2 text-xs"
+                            >
+                              <div className="flex min-w-0 items-baseline gap-1.5">
+                                <span className="truncate font-semibold text-slate-900">
+                                  {friendNick}
+                                </span>
+                                <span className="shrink-0 font-mono text-[10px] text-slate-400">
+                                  #{friend.id}
+                                </span>
+                              </div>
+
+                              {alreadyInSpace ? (
+                                <span className="text-[11px] font-medium text-slate-400">
+                                  No espaço
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmAddFriend(friend)}
+                                  className="flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700"
+                                >
+                                  <UserPlus className="h-3 w-3" /> Adicionar
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex gap-2 pt-1">
+                    <button
+                      type="submit"
+                      disabled={savingHouse}
+                      className="flex-1 rounded-xl bg-slate-900 py-2.5 text-xs font-semibold text-white"
+                    >
+                      {savingHouse ? 'Salvando...' : 'Salvar Alterações'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleDeleteHouse}
+                      className="rounded-xl bg-red-50 px-4 py-2.5 text-xs font-semibold text-red-600"
+                    >
+                      Excluir Espaço
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
           ) : (
             <button
               onClick={handleLeaveHouse}
@@ -1091,6 +1203,57 @@ export const HouseDetail: React.FC = () => {
           )}
         </div>
       )}
+
+      {/* MODAL DE CONFIRMAÇÃO PARA ADICIONAR AMIGO AO ESPAÇO */}
+      {confirmAddFriend && (
+        <div
+          onClick={() => setConfirmAddFriend(null)}
+          className="fixed inset-0 z-60 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-xs space-y-4 rounded-3xl bg-white p-5 text-center shadow-2xl"
+          >
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-indigo-50 text-indigo-600">
+              <AlertTriangle className="h-6 w-6" />
+            </div>
+            <div>
+              <h4 className="text-sm font-bold text-slate-900">Convidar para o espaço?</h4>
+              <p className="mt-1 text-xs text-slate-500">
+                Enviar convite para{' '}
+                <strong>{confirmAddFriend.nickname || confirmAddFriend.name}</strong> participar de{' '}
+                <strong>"{house.name}"</strong>?
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmAddFriend(null)}
+                className="flex-1 rounded-xl bg-slate-100 py-2.5 text-xs font-semibold text-slate-700"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={addingFriend}
+                onClick={handleConfirmAddFriendToSpace}
+                className="flex-1 rounded-xl bg-indigo-600 py-2.5 text-xs font-semibold text-white disabled:opacity-50"
+              >
+                {addingFriend ? 'Enviando...' : 'Sim, Convidar'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <MemberProfileModal
+        member={selectedMember}
+        currentUserId={user?.id}
+        isOwner={isOwner}
+        onClose={() => setSelectedMember(null)}
+        onUpdateRole={handleRoleChange}
+        onRemoveMember={handleRemoveMember}
+      />
     </div>
   );
 };

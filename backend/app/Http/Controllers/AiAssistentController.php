@@ -844,4 +844,44 @@ class AiAssistentController extends Controller
             'updated_at'      => now(),
         ]);
     }
+
+    public function userProfile(Request $request, User $target)
+    {
+        $user = $request->user();
+        $friendshipStatus = 'none';
+        $requestId = null;
+
+        if ($user->id !== $target->id) {
+            $rel = DB::table('friendships')
+                ->where(function ($q) use ($user, $target) {
+                    $q->where('sender_id', $user->id)->where('receiver_id', $target->id);
+                })
+                ->orWhere(function ($q) use ($user, $target) {
+                    $q->where('sender_id', $target->id)->where('receiver_id', $user->id);
+                })
+                ->first();
+
+            if ($rel) {
+                if ($rel->status === 'accepted') {
+                    $friendshipStatus = 'accepted';
+                } elseif ((int) $rel->sender_id === (int) $user->id) {
+                    $friendshipStatus = 'pending_sent';
+                } else {
+                    $friendshipStatus = 'pending_received';
+                    $requestId = $rel->id;
+                }
+            }
+        }
+
+        return response()->json([
+            'id'                => $target->id,
+            'name'              => $target->name,
+            'nickname'          => $target->nickname,
+            'avatar'            => $target->avatar,
+            'bio'               => $target->bio,
+            'status_text'       => $target->status_text,
+            'friendship_status' => $friendshipStatus,
+            'request_id'        => $requestId,
+        ]);
+    }
 }
