@@ -1,6 +1,7 @@
+import { flushAllPendingTasks } from '../services/syncQueue';
 import React, { useEffect, useRef, useState } from 'react';
-import { SpaceIcon } from './SpaceIcon';
 import { BottomSheetModal } from './BottomSheetModal';
+import { SpaceIcon } from './SpaceIcon';
 import {
   Plus,
   Trash2,
@@ -96,10 +97,13 @@ export const ItemModal: React.FC<ItemModalProps> = ({
   const submitLockRef = useRef(false);
   const stepInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
+  const checklistRef = useRef<ChecklistItem[]>([]);
+
   const isCompleted = Boolean(initialItem?.completed_at);
 
   useEffect(() => {
     if (!isOpen) {
+      flushAllPendingTasks();
       submitLockRef.current = false;
       setConfirmDeleteOpen(false);
       setDeleting(false);
@@ -165,9 +169,17 @@ export const ItemModal: React.FC<ItemModalProps> = ({
       setIsNumbered(false);
       setNotifyMembers(false);
     }
-  }, [isOpen, initialItem, initialType, defaultSpaceId, spaces]);
+  }, [isOpen, initialItem?.id, initialType, defaultSpaceId]);
+
+  useEffect(() => {
+    if (isOpen && !houseId && spaces.length > 0) {
+      setHouseId(defaultSpaceId || spaces[0]?.id || '');
+    }
+  }, [isOpen, houseId, spaces, defaultSpaceId]);
 
   if (!isOpen) return null;
+
+  checklistRef.current = checklist;
 
   const currentSpace =
     spaces.find((s: any) => s.id === Number(houseId)) || initialItem?.house || spaces[0];
@@ -219,25 +231,26 @@ export const ItemModal: React.FC<ItemModalProps> = ({
   };
 
   // Marcação de checklist permitida apenas no modo de visualização
-  const toggleStepInView = async (stepId: string) => {
+  const toggleStepInView = (stepId: string) => {
     if (mode !== 'view' || isCompleted) return;
     if (type === 'list' && listMode === 'items') return;
-    const updated = checklist.map((item) =>
+
+    const updated = checklistRef.current.map((item) =>
       item.id === stepId ? { ...item, done: !item.done } : item
     );
+    checklistRef.current = updated;
     setChecklist(updated);
 
     if (initialItem?.id) {
-      try {
-        await onSave({
+      Promise.resolve(
+        onSave({
           action: 'update',
           task_id: initialItem.id,
           house_id: Number(houseId),
           checklist: updated,
-        });
-      } catch {
-        // Silencioso
-      }
+          _debounce: true,
+        })
+      ).catch(() => {});
     }
   };
 

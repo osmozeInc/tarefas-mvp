@@ -23,7 +23,13 @@ import {
   Zap,
   RotateCcw,
   AlertTriangle,
+  RefreshCw,
 } from 'lucide-react';
+import {
+  applyPendingChecklist,
+  queueTaskChecklistSave,
+  flushAllPendingTasks,
+} from '../services/syncQueue';
 import api from '../services/api';
 import { cache } from '../services/cache';
 import { useAuth } from '../contexts/AuthContext';
@@ -65,6 +71,7 @@ export const HouseDetail: React.FC = () => {
   const [messages, setMessages] = useState<any[]>(() => cache.get(`messages_${id}`, []));
   const [stats, setStats] = useState<any>(() => cache.get(`stats_${id}`, null));
   const [copied, setCopied] = useState(false);
+  const [syncing, setSyncing] = useState(false);
 
   // Speed Dial (+) e Modais
   const [fabMenuOpen, setFabMenuOpen] = useState(false);
@@ -96,8 +103,6 @@ export const HouseDetail: React.FC = () => {
   // Estado do Chat
   const [chatInput, setChatInput] = useState('');
 
-  const [loadingTaskId, setLoadingTaskId] = useState<number | null>(null);
-
   useLockBodyScroll(Boolean(inviteModalOpen || completingTask || confirmAddFriend));
 
   const myRole = house?.members?.find((m: any) => m.id === user?.id)?.pivot?.role || 'guest';
@@ -114,26 +119,55 @@ export const HouseDetail: React.FC = () => {
     );
   };
 
-  const loadData = async (force = false) => {
-    if (!force && cache.isFresh(`house_${id}`, 120000) && cache.isFresh(`tasks_${id}`, 120000)) {
-      return;
+  const loadData = async (showIndicator = false) => {
+    if (showIndicator) setSyncing(true);
+    try {
+      const [houseRes, tasksRes] = await Promise.all([
+        api.get(`/houses/${id}`),
+        api.get(`/houses/${id}/tasks`),
+      ]);
+
+      const mergedTasks = Array.isArray(tasksRes.data)
+        ? tasksRes.data.map(applyPendingChecklist)
+        : tasksRes.data;
+
+      cache.set(`house_${id}`, houseRes.data);
+      cache.set(`tasks_${id}`, mergedTasks);
+
+      syncHouseForm(houseRes.data);
+      setTasks(mergedTasks);
+
+      api
+        .get('/jarvis/state')
+        .then((res) => {
+          const raw = res.data;
+          const patchArr = (arr: any) =>
+            Array.isArray(arr) ? arr.map(applyPendingChecklist) : arr;
+          const mergedState = {
+            ...raw,
+            all_tasks: patchArr(raw.all_tasks),
+            in_progress: patchArr(raw.in_progress),
+            priorities: patchArr(raw.priorities),
+            pending_tasks: patchArr(raw.pending_tasks),
+            lists: patchArr(raw.lists),
+            notes: patchArr(raw.notes),
+          };
+          cache.set('meu_dia', mergedState);
+          if (mergedState?.spaces) cache.set('houses_list', mergedState.spaces);
+        })
+        .catch(() => {});
+    } catch (err: any) {
+      if (
+        err?.code === 'ERR_CANCELED' ||
+        err?.code === 'ECONNABORTED' ||
+        err?.message === 'Request aborted'
+      ) {
+        return;
+      }
+      console.error('Erro ao sincronizar espaço', err);
+    } finally {
+      setSyncing(false);
     }
-
-    const [houseRes, tasksRes] = await Promise.all([
-      api.get(`/houses/${id}`),
-      api.get(`/houses/${id}/tasks`),
-    ]);
-
-    cache.set(`house_${id}`, houseRes.data);
-    cache.set(`tasks_${id}`, tasksRes.data);
-
-    syncHouseForm(houseRes.data);
-    setTasks(tasksRes.data);
-
-    api.get('/jarvis/state').then((res) => {
-      cache.set('meu_dia', res.data);
-      if (res.data?.spaces) cache.set('houses_list', res.data.spaces);
-    }).catch(() => {});
   };
 
   const loadStats = async () => {
@@ -203,9 +237,61 @@ export const HouseDetail: React.FC = () => {
     setModalOpen(true);
   };
 
+  const syncMeuDiaCache = (taskId: number, patch: Record<string, any>, removeFromPending = false) => {
+    const cached = cache.get<any>('meu_dia', null);
+    if (!cached) return;
+
+    const patchArr = (arr: any[] = []) =>
+      arr.map((t: any) => (t.id === taskId ? { ...t, ...patch } : t));
+    const filterOrPatch = (arr: any[] = []) =>
+      removeFromPending
+        ? arr.filter((t: any) => t.id !== taskId)
+        : patchArr(arr);
+
+    cache.set('meu_dia', {
+      ...cached,
+      all_tasks: patchArr(cached.all_tasks),
+      in_progress:
+        patch.in_progress_by === null || removeFromPending
+          ? (cached.in_progress || []).filter((t: any) => t.id !== taskId)
+          : patchArr(cached.in_progress),
+      priorities: filterOrPatch(cached.priorities),
+      pending_tasks: filterOrPatch(cached.pending_tasks),
+      lists: patchArr(cached.lists),
+      notes: patchArr(cached.notes),
+    });
+  };
+
   const handleSaveItem = async (payload: any) => {
-    await api.post('/jarvis/action', payload);
-    await loadData(true);
+    const { _debounce, ...cleanPayload } = payload;
+
+    if (cleanPayload.action === 'update' && cleanPayload.task_id) {
+      const patch: Record<string, any> = {};
+      ['title', 'description', 'priority', 'recurrence', 'due_date', 'checklist', 'is_numbered', 'house_id', 'type'].forEach(
+        (key) => {
+          if (cleanPayload[key] !== undefined) patch[key] = cleanPayload[key];
+        }
+      );
+
+      setActiveItem((prev: any) =>
+        prev && prev.id === cleanPayload.task_id ? { ...prev, ...patch } : prev
+      );
+      setTasks((prev) => {
+        const next = prev.map((t) => (t.id === cleanPayload.task_id ? { ...t, ...patch } : t));
+        cache.set(`tasks_${id}`, next);
+        return next;
+      });
+      syncMeuDiaCache(cleanPayload.task_id, patch);
+    }
+
+    if (_debounce && cleanPayload.task_id) {
+      queueTaskChecklistSave(cleanPayload.task_id, cleanPayload, () => loadData(false));
+      return;
+    }
+
+    flushAllPendingTasks();
+    await api.post('/jarvis/action', cleanPayload);
+    loadData(false);
   };
 
   const handleDeleteItem = async (taskId: number) => {
@@ -219,16 +305,49 @@ export const HouseDetail: React.FC = () => {
     if (!canInteract) return;
     setCompletingTask(null);
     setCompletionNote('');
-    setLoadingTaskId(taskId);
+
+    const nowIso = new Date().toISOString();
+    let patch: Record<string, any> = {};
+    if (action === 'complete') {
+      patch = {
+        is_completed: true,
+        completed_at: nowIso,
+        completed_by: user?.id ?? null,
+        completer: user ? { id: user.id, name: user.name, nickname: user.nickname } : undefined,
+        in_progress_by: null,
+        completion_note: note || null,
+      };
+    } else if (action === 'uncomplete') {
+      patch = {
+        is_completed: false,
+        completed_at: null,
+        completed_by: null,
+        completer: null,
+        completion_note: null,
+      };
+    } else if (action === 'start_progress') {
+      patch = { in_progress_by: user?.id ?? 1 };
+    } else if (action === 'stop_progress') {
+      patch = { in_progress_by: null };
+    }
+
+    setTasks((prev) => {
+      const next = prev.map((t) => (t.id === taskId ? { ...t, ...patch } : t));
+      cache.set(`tasks_${id}`, next);
+      return next;
+    });
+    syncMeuDiaCache(taskId, patch, action === 'complete');
+
     try {
       await api.post('/jarvis/action', {
         action,
         task_id: taskId,
         completion_note: note || undefined,
       });
-      await loadData(true);
-    } finally {
-      setLoadingTaskId(null);
+      await loadData(false);
+    } catch (err) {
+      console.error('Erro ao executar ação na tarefa', err);
+      await loadData(false);
     }
   };
 
@@ -423,6 +542,14 @@ export const HouseDetail: React.FC = () => {
             <div className="flex items-center gap-1.5 text-slate-900">
               <SpaceIcon icon={house.icon} className="h-4 w-4 text-indigo-600" />
               <h1 className="text-sm font-bold">{house.name}</h1>
+              <button
+                type="button"
+                onClick={() => loadData(true)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                title="Sincronizar espaço"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin text-indigo-600' : ''}`} />
+              </button>
             </div>
           </div>
 
@@ -545,19 +672,17 @@ export const HouseDetail: React.FC = () => {
                   {sortedTasksOnly.map((task) => {
                     const isInProgress = Boolean(task.in_progress_by && !task.completed_at);
                     const isOverdue = isTaskOverdue(task);
-                    const isLoading = loadingTaskId === task.id;
                     const assigneeNames =
                       Array.isArray(task.assignees) && task.assignees.length > 0
                         ? task.assignees.map((a: any) => a.nickname || a.name).join(', ')
                         : task.assignee?.nickname || task.assignee?.name || '';
 
-                    const card = (
+                    return (
                       <div
-                        onClick={() => !isLoading && openDetailModal(task)}
+                        key={task.id}
+                        onClick={() => openDetailModal(task)}
                         className={`flex cursor-pointer items-center justify-between gap-3 p-3.5 transition active:scale-[0.99] ${
-                          isLoading
-                            ? 'card-loading-inner bg-white'
-                            : isOverdue
+                          isOverdue
                             ? 'rounded-2xl border-2 border-red-500 bg-red-50/40 shadow-2xs'
                             : isInProgress
                             ? 'rounded-2xl border-2 border-amber-300 bg-amber-50/90 shadow-2xs'
@@ -600,9 +725,8 @@ export const HouseDetail: React.FC = () => {
                             {task.completed_at ? (
                               <button
                                 type="button"
-                                disabled={isLoading}
                                 onClick={() => handleTaskAction('uncomplete', task.id)}
-                                className="flex items-center gap-1 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-700 hover:bg-amber-100 disabled:opacity-40"
+                                className="flex items-center gap-1 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-700 hover:bg-amber-100"
                               >
                                 <RotateCcw className="h-3.5 w-3.5" /> Reabrir
                               </button>
@@ -611,9 +735,8 @@ export const HouseDetail: React.FC = () => {
                                 {isInProgress ? (
                                   <button
                                     type="button"
-                                    disabled={isLoading}
                                     onClick={() => handleTaskAction('stop_progress', task.id)}
-                                    className="rounded-lg border border-amber-300 bg-white p-1.5 text-amber-700 hover:bg-amber-100 disabled:opacity-40"
+                                    className="rounded-lg border border-amber-300 bg-white p-1.5 text-amber-700 hover:bg-amber-100"
                                     title="Pausar foco"
                                   >
                                     <Pause className="h-3.5 w-3.5" />
@@ -621,18 +744,16 @@ export const HouseDetail: React.FC = () => {
                                 ) : (
                                   <button
                                     type="button"
-                                    disabled={isLoading}
                                     onClick={() => handleTaskAction('start_progress', task.id)}
-                                    className="flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-40"
+                                    className="flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
                                   >
                                     <Play className="h-3 w-3" /> Focar
                                   </button>
                                 )}
                                 <button
                                   type="button"
-                                  disabled={isLoading}
                                   onClick={() => setCompletingTask(task)}
-                                  className="flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-40"
+                                  className="flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
                                 >
                                   <CheckCircle2 className="h-3.5 w-3.5" /> Concluir
                                 </button>
@@ -641,14 +762,6 @@ export const HouseDetail: React.FC = () => {
                           </div>
                         )}
                       </div>
-                    );
-
-                    return isLoading ? (
-                      <div key={task.id} className="card-loading-wrap shadow-sm">
-                        {card}
-                      </div>
-                    ) : (
-                      <React.Fragment key={task.id}>{card}</React.Fragment>
                     );
                   })}
                 </div>

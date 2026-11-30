@@ -17,6 +17,11 @@ import {
   ChevronUp,
   Zap,
 } from 'lucide-react';
+import {
+  applyPendingChecklist,
+  queueTaskChecklistSave,
+  flushAllPendingTasks,
+} from '../services/syncQueue';
 import api from '../services/api';
 import { cache } from '../services/cache';
 import { useAuth } from '../contexts/AuthContext';
@@ -33,11 +38,10 @@ function isTaskOverdue(task: any): boolean {
 }
 
 export const MeuDia: React.FC = () => {
-  const { isJarvisOwner } = useAuth();
+  const { user, isJarvisOwner } = useAuth();
   const [jarvisState, setJarvisState] = useState<any>(() => cache.get('meu_dia', null));
   const [syncing, setSyncing] = useState(false);
   const [briefingExpanded, setBriefingExpanded] = useState(false);
-  const [loadingTaskId, setLoadingTaskId] = useState<number | null>(null);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [activeItem, setActiveItem] = useState<any | null>(null);
@@ -63,20 +67,22 @@ export const MeuDia: React.FC = () => {
     if (showIndicator) setSyncing(true);
     try {
       const response = await api.get('/jarvis/state');
-      const data = response.data;
+      const raw = response.data;
+      const patchArr = (arr: any) =>
+        Array.isArray(arr) ? arr.map(applyPendingChecklist) : arr;
+
+      const data = {
+        ...raw,
+        all_tasks: patchArr(raw.all_tasks),
+        in_progress: patchArr(raw.in_progress),
+        priorities: patchArr(raw.priorities),
+        pending_tasks: patchArr(raw.pending_tasks),
+        lists: patchArr(raw.lists),
+        notes: patchArr(raw.notes),
+      };
+
       setJarvisState(data);
       cache.set('meu_dia', data);
-
-      if (data.spaces?.length > 0) {
-        cache.set('houses_list', data.spaces);
-        data.spaces.forEach((space: any) => {
-          cache.set(`house_${space.id}`, space);
-          if (data.all_tasks) {
-            const spaceTasks = data.all_tasks.filter((t: any) => t.house_id === space.id);
-            cache.set(`tasks_${space.id}`, spaceTasks);
-          }
-        });
-      }
     } catch (err: any) {
       if (
         err?.code === 'ERR_CANCELED' ||
@@ -145,10 +151,79 @@ export const MeuDia: React.FC = () => {
     ];
   }, [jarvisState]);
 
+  const syncSpaceTasksCache = (houseId: number | undefined, updater: (list: any[]) => any[]) => {
+    if (!houseId) return;
+    const cachedTasks = cache.get<any[]>(`tasks_${houseId}`, []);
+    if (cachedTasks.length > 0) {
+      cache.set(`tasks_${houseId}`, updater(cachedTasks));
+    }
+  };
+
   const handleAction = async (action: string, taskId: number, note?: string) => {
     setCompletingTask(null);
     setCompletionNote('');
-    setLoadingTaskId(taskId);
+
+    const allKnown = [
+      ...(jarvisState?.all_tasks || []),
+      ...(jarvisState?.in_progress || []),
+      ...(jarvisState?.priorities || []),
+      ...(jarvisState?.pending_tasks || []),
+    ];
+    const targetTask = allKnown.find((t: any) => t.id === taskId);
+    const houseId = targetTask?.house_id;
+
+    // 1. Atualização otimista imediata na UI e nos caches (Meu Painel + Espaço)
+    if (jarvisState) {
+      const nowIso = new Date().toISOString();
+      const applyToTask = (t: any) => {
+        if (t.id !== taskId) return t;
+        if (action === 'complete') {
+          return {
+            ...t,
+            is_completed: true,
+            completed_at: nowIso,
+            completed_by: user?.id ?? t.completed_by,
+            in_progress_by: null,
+            completion_note: note || t.completion_note,
+          };
+        }
+        if (action === 'start_progress') {
+          return { ...t, in_progress_by: user?.id ?? 1 };
+        }
+        if (action === 'stop_progress') {
+          return { ...t, in_progress_by: null };
+        }
+        return t;
+      };
+
+      const nextAllTasks = (jarvisState.all_tasks || []).map(applyToTask);
+      const nextInProgress =
+        action === 'start_progress' && targetTask
+          ? [
+              ...(jarvisState.in_progress || []).filter((t: any) => t.id !== taskId),
+              applyToTask(targetTask),
+            ]
+          : (jarvisState.in_progress || []).filter((t: any) => t.id !== taskId);
+
+      const filterOrUpdate = (arr: any[] = []) =>
+        action === 'complete'
+          ? arr.filter((t: any) => t.id !== taskId)
+          : arr.map(applyToTask);
+
+      const nextState = {
+        ...jarvisState,
+        all_tasks: nextAllTasks,
+        in_progress: nextInProgress,
+        priorities: filterOrUpdate(jarvisState.priorities),
+        pending_tasks: filterOrUpdate(jarvisState.pending_tasks),
+      };
+
+      setJarvisState(nextState);
+      cache.set('meu_dia', nextState);
+      syncSpaceTasksCache(houseId, (list) => list.map(applyToTask));
+    }
+
+    // 2. Sincroniza com o banco (se falhar, loadState restaura o estado real)
     try {
       await api.post('/jarvis/action', {
         action,
@@ -158,14 +233,54 @@ export const MeuDia: React.FC = () => {
       await loadState(false);
     } catch (err) {
       console.error('Erro ao executar ação', err);
-    } finally {
-      setLoadingTaskId(null);
+      await loadState(false);
     }
   };
 
   const handleSaveItem = async (payload: any) => {
-    await api.post('/jarvis/action', payload);
-    await loadState(false);
+    const { _debounce, ...cleanPayload } = payload;
+
+    if (cleanPayload.action === 'update' && cleanPayload.task_id) {
+      const patch: Record<string, any> = {};
+      ['title', 'description', 'priority', 'recurrence', 'due_date', 'checklist', 'is_numbered', 'house_id', 'type'].forEach(
+        (key) => {
+          if (cleanPayload[key] !== undefined) patch[key] = cleanPayload[key];
+        }
+      );
+
+      setActiveItem((prev: any) =>
+        prev && prev.id === cleanPayload.task_id ? { ...prev, ...patch } : prev
+      );
+
+      setJarvisState((prev: any) => {
+        if (!prev) return prev;
+        const patchList = (arr: any[] = []) =>
+          arr.map((t: any) => (t.id === cleanPayload.task_id ? { ...t, ...patch } : t));
+
+        const nextState = {
+          ...prev,
+          all_tasks: patchList(prev.all_tasks),
+          in_progress: patchList(prev.in_progress),
+          priorities: patchList(prev.priorities),
+          pending_tasks: patchList(prev.pending_tasks),
+          lists: patchList(prev.lists),
+          notes: patchList(prev.notes),
+        };
+
+        cache.set('meu_dia', nextState);
+        syncSpaceTasksCache(cleanPayload.house_id, patchList);
+        return nextState;
+      });
+    }
+
+    if (_debounce && cleanPayload.task_id) {
+      queueTaskChecklistSave(cleanPayload.task_id, cleanPayload, () => loadState(false));
+      return;
+    }
+
+    flushAllPendingTasks();
+    await api.post('/jarvis/action', cleanPayload);
+    loadState(false);
   };
 
   const handleDeleteItem = async (taskId: number) => {
@@ -357,7 +472,7 @@ export const MeuDia: React.FC = () => {
         </section>
       )}
 
-      {/* TAREFAS POR PRIORIDADE (Com tarefa em foco destacada no topo + borda giratória de loading) */}
+      {/* TAREFAS POR PRIORIDADE */}
       {sortedTasksByPriority.length > 0 && (
         <section className="space-y-2">
           <h2 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
@@ -366,15 +481,13 @@ export const MeuDia: React.FC = () => {
           {sortedTasksByPriority.map((task: any) => {
             const isInProgress = Boolean(task.in_progress_by);
             const isOverdue = isTaskOverdue(task);
-            const isLoading = loadingTaskId === task.id;
 
-            const cardContent = (
+            return (
               <div
-                onClick={() => !isLoading && openDetailModal(task)}
+                key={task.id}
+                onClick={() => openDetailModal(task)}
                 className={`flex cursor-pointer items-center justify-between gap-2 p-3.5 transition active:scale-[0.99] ${
-                  isLoading
-                    ? 'card-loading-inner bg-white'
-                    : isOverdue
+                  isOverdue
                     ? 'rounded-2xl border-2 border-red-500 bg-red-50/40 shadow-sm'
                     : isInProgress
                     ? 'rounded-2xl border-2 border-amber-400 bg-amber-50/80 shadow-sm'
@@ -414,9 +527,8 @@ export const MeuDia: React.FC = () => {
                   {isInProgress ? (
                     <button
                       type="button"
-                      disabled={isLoading}
                       onClick={() => handleAction('stop_progress', task.id)}
-                      className="rounded-lg border border-amber-300 bg-white p-1.5 text-amber-700 hover:bg-amber-100 disabled:opacity-40"
+                      className="rounded-lg border border-amber-300 bg-white p-1.5 text-amber-700 hover:bg-amber-100"
                       title="Pausar foco"
                     >
                       <Pause className="h-3.5 w-3.5" />
@@ -424,9 +536,8 @@ export const MeuDia: React.FC = () => {
                   ) : (
                     <button
                       type="button"
-                      disabled={isLoading}
                       onClick={() => handleAction('start_progress', task.id)}
-                      className="flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-40"
+                      className="flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
                       title="Focar nesta tarefa"
                     >
                       <Play className="h-3 w-3" /> Focar
@@ -434,9 +545,8 @@ export const MeuDia: React.FC = () => {
                   )}
                   <button
                     type="button"
-                    disabled={isLoading}
                     onClick={() => setCompletingTask(task)}
-                    className={`flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold disabled:opacity-40 ${
+                    className={`flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold ${
                       isInProgress
                         ? 'bg-amber-600 text-white hover:bg-amber-700'
                         : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
@@ -447,14 +557,6 @@ export const MeuDia: React.FC = () => {
                   </button>
                 </div>
               </div>
-            );
-
-            return isLoading ? (
-              <div key={task.id} className="card-loading-wrap shadow-sm">
-                {cardContent}
-              </div>
-            ) : (
-              <React.Fragment key={task.id}>{cardContent}</React.Fragment>
             );
           })}
         </section>
