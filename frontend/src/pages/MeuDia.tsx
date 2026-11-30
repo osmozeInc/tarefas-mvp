@@ -23,6 +23,14 @@ import { useAuth } from '../contexts/AuthContext';
 import { ItemModal } from '../components/ItemModal';
 import { SpaceIcon } from '../components/SpaceIcon';
 import { MeuPainelSkeleton } from '../components/Skeletons';
+import { useLockBodyScroll } from '../components/BottomSheetModal';
+
+function isTaskOverdue(task: any): boolean {
+  if (!task?.due_date || task.completed_at) return false;
+  const now = new Date();
+  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  return String(task.due_date).substring(0, 10) < todayStr;
+}
 
 export const MeuDia: React.FC = () => {
   const { isJarvisOwner } = useAuth();
@@ -36,6 +44,8 @@ export const MeuDia: React.FC = () => {
 
   const [completingTask, setCompletingTask] = useState<any>(null);
   const [completionNote, setCompletionNote] = useState('');
+
+  useLockBodyScroll(Boolean(completingTask));
 
   const navigate = useNavigate();
 
@@ -107,6 +117,10 @@ export const MeuDia: React.FC = () => {
       const focusA = a.in_progress_by ? 1 : 0;
       const focusB = b.in_progress_by ? 1 : 0;
       if (focusA !== focusB) return focusB - focusA;
+
+      const overdueA = isTaskOverdue(a) ? 1 : 0;
+      const overdueB = isTaskOverdue(b) ? 1 : 0;
+      if (overdueA !== overdueB) return overdueB - overdueA;
 
       const pA = weight[a.priority] || 2;
       const pB = weight[b.priority] || 2;
@@ -351,6 +365,7 @@ export const MeuDia: React.FC = () => {
           </h2>
           {sortedTasksByPriority.map((task: any) => {
             const isInProgress = Boolean(task.in_progress_by);
+            const isOverdue = isTaskOverdue(task);
             const isLoading = loadingTaskId === task.id;
 
             const cardContent = (
@@ -359,6 +374,8 @@ export const MeuDia: React.FC = () => {
                 className={`flex cursor-pointer items-center justify-between gap-2 p-3.5 transition active:scale-[0.99] ${
                   isLoading
                     ? 'card-loading-inner bg-white'
+                    : isOverdue
+                    ? 'rounded-2xl border-2 border-red-500 bg-red-50/40 shadow-sm'
                     : isInProgress
                     ? 'rounded-2xl border-2 border-amber-400 bg-amber-50/80 shadow-sm'
                     : 'rounded-2xl border border-slate-200/80 bg-white shadow-2xs'
@@ -369,16 +386,25 @@ export const MeuDia: React.FC = () => {
                     {isInProgress && <Zap className="h-3.5 w-3.5 shrink-0 text-amber-600" />}
                     <p
                       className={`truncate text-sm font-semibold ${
-                        isInProgress ? 'text-amber-950' : 'text-slate-800'
+                        isInProgress && !isOverdue ? 'text-amber-950' : 'text-slate-800'
                       }`}
                     >
                       {task.title}
                     </p>
                   </div>
-                  <p className="mt-0.5 flex items-center gap-1 text-[11px] font-medium text-indigo-600">
-                    <SpaceIcon icon={task.house?.icon} className="h-3 w-3 shrink-0" />
-                    <span className="truncate">{task.house?.name}</span>
-                  </p>
+
+                  {isOverdue ? (
+                    <p className="mt-0.5 flex items-center gap-1 text-[11px] font-semibold text-red-500">
+                      <SpaceIcon icon={task.house?.icon} className="h-3 w-3 shrink-0" />
+                      <span className="truncate">{task.house?.name}</span>
+                      <span>• Em atraso</span>
+                    </p>
+                  ) : (
+                    <p className="mt-0.5 flex items-center gap-1 text-[11px] font-medium text-indigo-600">
+                      <SpaceIcon icon={task.house?.icon} className="h-3 w-3 shrink-0" />
+                      <span className="truncate">{task.house?.name}</span>
+                    </p>
+                  )}
                 </div>
 
                 <div

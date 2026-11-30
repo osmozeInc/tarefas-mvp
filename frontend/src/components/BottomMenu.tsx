@@ -1,10 +1,16 @@
+import { cache } from '../services/cache';
 import React, { useEffect, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { Sun, Layers, Bell, User, Users, Settings, ChevronRight } from 'lucide-react';
 import api from '../services/api';
 
 export const BottomMenu: React.FC = () => {
-  const [unreadCount, setUnreadCount] = useState(0);
+
+  const [unreadCount, setUnreadCount] = useState<number>(() => {
+    const cached = cache.get<any[]>('notifications_list', []);
+    return cached.filter((n: any) => !n.read_at).length;
+  });
+
   const [socialOpen, setSocialOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
@@ -15,6 +21,7 @@ export const BottomMenu: React.FC = () => {
       api
         .get('/notifications')
         .then((res) => {
+          cache.set('notifications_list', res.data);
           const unread = res.data.filter((n: any) => !n.read_at).length;
           setUnreadCount(unread);
         })

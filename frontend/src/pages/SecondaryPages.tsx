@@ -8,6 +8,7 @@ import {
   Save,
   Users,
   Camera,
+  Pencil,
   Copy,
   Check,
   Search,
@@ -21,9 +22,11 @@ import {
   X,
 } from 'lucide-react';
 import api from '../services/api';
-import { useAuth, THEME_OPTIONS, applyThemeColor } from '../contexts/AuthContext';
+import { cache } from '../services/cache';
 import { useNavigate } from 'react-router-dom';
 import { SpaceIcon } from '../components/SpaceIcon';
+import { useLockBodyScroll } from '../components/BottomSheetModal';
+import { useAuth, THEME_OPTIONS, applyThemeColor } from '../contexts/AuthContext';
 
 // Utilitário para comprimir foto em 256x256 WebP (~10KB) antes de salvar no banco
 function compressImageToDataUrl(file: File): Promise<string> {
@@ -80,15 +83,27 @@ export const UserAvatar: React.FC<{
 /* ==================== 1. PÁGINA DE ATIVIDADE (ALERTAS + HISTÓRICO) ==================== */
 export const NotificationsPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'alerts' | 'history'>('alerts');
-  const [list, setList] = useState<any[]>([]);
-  const [historyItems, setHistoryItems] = useState<any[]>([]);
+  const [list, setList] = useState<any[]>(() => cache.get('notifications_list', []));
+  const [historyItems, setHistoryItems] = useState<any[]>(() => cache.get('history_list', []));
   const navigate = useNavigate();
 
   const loadNotifications = () =>
-    api.get('/notifications').then((res) => setList(res.data)).catch(() => {});
+    api
+      .get('/notifications')
+      .then((res) => {
+        cache.set('notifications_list', res.data);
+        setList(res.data);
+      })
+      .catch(() => {});
 
   const loadHistory = () =>
-    api.get('/history').then((res) => setHistoryItems(res.data)).catch(() => {});
+    api
+      .get('/history')
+      .then((res) => {
+        cache.set('history_list', res.data);
+        setHistoryItems(res.data);
+      })
+      .catch(() => {});
 
   useEffect(() => {
     loadNotifications();
@@ -110,7 +125,11 @@ export const NotificationsPage: React.FC = () => {
   const markAllRead = async () => {
     try {
       await api.post('/notifications/read-all');
-      setList((prev) => prev.map((n) => ({ ...n, read_at: new Date().toISOString() })));
+      setList((prev) => {
+        const updated = prev.map((n) => ({ ...n, read_at: new Date().toISOString() }));
+        cache.set('notifications_list', updated);
+        return updated;
+      });
       window.dispatchEvent(new Event('notificationsUpdated'));
     } catch (err) {
       console.error('Erro ao marcar todas como lidas:', err);
@@ -254,6 +273,8 @@ export const ProfilePage: React.FC = () => {
   const { user, setUser } = useAuth();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const [isEditing, setIsEditing] = useState(false);
+
   const [name, setName] = useState(user?.name || '');
   const [nickname, setNickname] = useState(user?.nickname || '');
   const [email, setEmail] = useState(user?.email || '');
@@ -268,6 +289,44 @@ export const ProfilePage: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState('');
   const [saving, setSaving] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
+
+  const [summary, setSummary] = useState<{
+    spaces_count: number;
+    friends_count: number;
+    completed_count: number;
+    created_count: number;
+  } | null>(null);
+
+  useEffect(() => {
+    api
+      .get('/user/summary')
+      .then((res) => setSummary(res.data))
+      .catch(() => {});
+  }, []);
+
+  const resetFormFromUser = () => {
+    setName(user?.name || '');
+    setNickname(user?.nickname || '');
+    setEmail(user?.email || '');
+    setPhone(user?.phone || '');
+    setBio(user?.bio || '');
+    setStatusText(user?.status_text || '');
+    setAvatar(user?.avatar || null);
+    setPassword('');
+    setPasswordConfirmation('');
+    setErrorMsg('');
+  };
+
+  const handleStartEdit = () => {
+    resetFormFromUser();
+    setStatusMsg('');
+    setIsEditing(true);
+  };
+
+  const handleCancelEdit = () => {
+    resetFormFromUser();
+    setIsEditing(false);
+  };
 
   const handlePhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -313,6 +372,7 @@ export const ProfilePage: React.FC = () => {
       setUser(data);
       setPassword('');
       setPasswordConfirmation('');
+      setIsEditing(false);
       setStatusMsg('Perfil atualizado com sucesso!');
       setTimeout(() => setStatusMsg(''), 3500);
     } catch (err: any) {
@@ -324,63 +384,41 @@ export const ProfilePage: React.FC = () => {
 
   return (
     <div className="space-y-4 p-4 pb-24">
+      {/* Cabeçalho com ID copiável e botão Editar */}
       <header className="flex items-center justify-between">
         <div>
           <h1 className="text-xl font-bold text-slate-900">Meu Perfil</h1>
-          <p className="text-xs text-slate-500">Suas informações públicas e credenciais</p>
+          <p className="text-xs text-slate-500">
+            {isEditing ? 'Editando suas informações' : 'Suas informações e resumo de atividade'}
+          </p>
         </div>
-        <button
-          type="button"
-          onClick={copyMyId}
-          className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 font-mono text-xs font-bold text-slate-700 shadow-2xs"
-          title="Seu ID único para conexões"
-        >
-          <span>ID #{user?.id}</span>
-          {copiedId ? (
-            <Check className="h-3.5 w-3.5 text-emerald-600" />
-          ) : (
-            <Copy className="h-3.5 w-3.5 text-slate-400" />
-          )}
-        </button>
-      </header>
 
-      {/* Card da Foto e Identidade */}
-      <div className="flex items-center gap-4 rounded-2xl bg-white p-4 shadow-2xs">
-        <div className="relative">
-          <UserAvatar user={{ name, nickname, avatar }} sizeClass="h-16 w-16 text-xl" />
+        <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full bg-slate-900 text-white shadow-md hover:bg-indigo-600"
-            title="Alterar foto"
+            onClick={copyMyId}
+            className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs font-bold text-slate-700 shadow-2xs"
+            title="Seu ID único para conexões"
           >
-            <Camera className="h-3.5 w-3.5" />
+            <span>ID #{user?.id}</span>
+            {copiedId ? (
+              <Check className="h-3.5 w-3.5 text-emerald-600" />
+            ) : (
+              <Copy className="h-3.5 w-3.5 text-slate-400" />
+            )}
           </button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            onChange={handlePhotoChange}
-            className="hidden"
-          />
-        </div>
 
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-base font-bold text-slate-900">
-            {nickname || name}
-          </p>
-          <p className="truncate text-xs text-slate-500">{name}</p>
-          {avatar && (
+          {!isEditing && (
             <button
               type="button"
-              onClick={() => setAvatar(null)}
-              className="mt-1 text-[11px] font-semibold text-red-500 hover:underline"
+              onClick={handleStartEdit}
+              className="flex items-center gap-1 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white shadow-2xs active:scale-95"
             >
-              Remover foto
+              <Pencil className="h-3.5 w-3.5" /> Editar
             </button>
           )}
         </div>
-      </div>
+      </header>
 
       {statusMsg && (
         <div className="rounded-xl bg-emerald-50 p-3 text-xs font-medium text-emerald-700">
@@ -393,131 +431,295 @@ export const ProfilePage: React.FC = () => {
         </div>
       )}
 
-      <form onSubmit={handleUpdateProfile} className="space-y-4">
-        <div className="space-y-3 rounded-2xl bg-white p-4 shadow-2xs">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-            Identidade Pessoal
-          </h2>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="mb-1 block text-[11px] font-medium text-slate-500">Apelido</label>
+      {/* Card Principal de Identidade */}
+      <div className="flex items-center gap-4 rounded-2xl bg-white p-4 shadow-2xs">
+        <div className="relative">
+          <UserAvatar user={{ name, nickname, avatar }} sizeClass="h-16 w-16 text-xl" />
+          {isEditing && (
+            <>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="absolute -bottom-1 -right-1 flex h-7 w-7 items-center justify-center rounded-full bg-slate-900 text-white shadow-md hover:bg-indigo-600"
+                title="Alterar foto"
+              >
+                <Camera className="h-3.5 w-3.5" />
+              </button>
               <input
-                type="text"
-                value={nickname}
-                onChange={(e) => setNickname(e.target.value)}
-                placeholder="Como quer ser chamado"
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handlePhotoChange}
+                className="hidden"
               />
+            </>
+          )}
+        </div>
+
+        <div className="min-w-0 flex-1">
+          <div className="flex items-baseline gap-1.5">
+            <p className="truncate text-base font-bold text-slate-950">{nickname || name}</p>
+            <span className="shrink-0 font-mono text-xs font-medium text-slate-400">
+              #{user?.id}
+            </span>
+          </div>
+          <p className="truncate text-xs text-slate-500">{name}</p>
+          {!isEditing && statusText && (
+            <p className="mt-1 truncate text-xs font-medium text-indigo-600">{statusText}</p>
+          )}
+          {isEditing && avatar && (
+            <button
+              type="button"
+              onClick={() => setAvatar(null)}
+              className="mt-1 text-[11px] font-semibold text-red-500 hover:underline"
+            >
+              Remover foto
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* ==================== MODO 1: VISUALIZAÇÃO APENAS EM TEXTO ==================== */}
+      {!isEditing ? (
+        <>
+          {/* Bloco Sobre & Identidade */}
+          <div className="space-y-3 rounded-2xl bg-white p-4 shadow-2xs">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+              Sobre
+            </h2>
+
+            <div className="grid grid-cols-2 gap-3 border-b border-slate-100 pb-3">
+              <div>
+                <span className="block text-[11px] font-medium text-slate-400">Apelido</span>
+                <p className="mt-0.5 text-xs font-semibold text-slate-800">
+                  {nickname || 'Não informado'}
+                </p>
+              </div>
+              <div>
+                <span className="block text-[11px] font-medium text-slate-400">Status</span>
+                <p className="mt-0.5 text-xs font-semibold text-slate-800">
+                  {statusText || 'Sem status'}
+                </p>
+              </div>
+            </div>
+
+            <div className="border-b border-slate-100 pb-3">
+              <span className="block text-[11px] font-medium text-slate-400">Nome Completo</span>
+              <p className="mt-0.5 text-xs font-semibold text-slate-800">{name}</p>
+            </div>
+
+            <div>
+              <span className="block text-[11px] font-medium text-slate-400">Bio</span>
+              <p className="mt-1 text-xs leading-relaxed text-slate-700 whitespace-pre-wrap">
+                {bio || 'Nenhuma descrição pessoal adicionada.'}
+              </p>
+            </div>
+          </div>
+
+          {/* Bloco Contatos */}
+          <div className="space-y-3 rounded-2xl bg-white p-4 shadow-2xs">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+              Contatos
+            </h2>
+
+            <div className="space-y-3">
+              <div className="border-b border-slate-100 pb-3">
+                <span className="block text-[11px] font-medium text-slate-400">E-mail</span>
+                <p className="mt-0.5 break-all text-xs font-semibold text-slate-800">{email}</p>
+              </div>
+
+              <div>
+                <span className="block text-[11px] font-medium text-slate-400">Celular</span>
+                <p className="mt-0.5 text-xs font-semibold text-slate-800">
+                  {phone || 'Não informado'}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Bloco Resumo de Atividade */}
+          <div className="space-y-3 rounded-2xl bg-white p-4 shadow-2xs">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+              Resumo de Atividade
+            </h2>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="rounded-xl bg-slate-50 p-3">
+                <span className="block text-[11px] font-medium text-slate-500">Espaços</span>
+                <p className="mt-0.5 text-lg font-bold text-slate-900">
+                  {summary ? summary.spaces_count : '—'}
+                </p>
+              </div>
+
+              <div className="rounded-xl bg-slate-50 p-3">
+                <span className="block text-[11px] font-medium text-slate-500">Amigos</span>
+                <p className="mt-0.5 text-lg font-bold text-slate-900">
+                  {summary ? summary.friends_count : '—'}
+                </p>
+              </div>
+
+              <div className="rounded-xl bg-slate-50 p-3">
+                <span className="block text-[11px] font-medium text-slate-500">
+                  Tarefas Concluídas
+                </span>
+                <p className="mt-0.5 text-lg font-bold text-emerald-600">
+                  {summary ? summary.completed_count : '—'}
+                </p>
+              </div>
+
+              <div className="rounded-xl bg-slate-50 p-3">
+                <span className="block text-[11px] font-medium text-slate-500">
+                  Tarefas Criadas
+                </span>
+                <p className="mt-0.5 text-lg font-bold text-indigo-600">
+                  {summary ? summary.created_count : '—'}
+                </p>
+              </div>
+            </div>
+          </div>
+        </>
+      ) : (
+        /* ==================== MODO 2: FORMULÁRIO DE EDIÇÃO ==================== */
+        <form onSubmit={handleUpdateProfile} className="space-y-4">
+          <div className="space-y-3 rounded-2xl bg-white p-4 shadow-2xs">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+              Identidade Pessoal
+            </h2>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-slate-500">Apelido</label>
+                <input
+                  type="text"
+                  value={nickname}
+                  onChange={(e) => setNickname(e.target.value)}
+                  placeholder="Como quer ser chamado"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-slate-500">
+                  Status Rápido
+                </label>
+                <input
+                  type="text"
+                  value={statusText}
+                  onChange={(e) => setStatusText(e.target.value)}
+                  placeholder="Ex: Focado, Em aula..."
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                />
+              </div>
             </div>
 
             <div>
               <label className="mb-1 block text-[11px] font-medium text-slate-500">
-                Status Rápido
+                Nome Completo *
               </label>
               <input
                 type="text"
-                value={statusText}
-                onChange={(e) => setStatusText(e.target.value)}
-                placeholder="Ex: Focado, Em aula..."
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-500">
-              Nome Completo *
-            </label>
-            <input
-              type="text"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
-            />
-          </div>
-
-          <div>
-            <label className="mb-1 block text-[11px] font-medium text-slate-500">
-              Descrição Pessoal (Bio)
-            </label>
-            <textarea
-              rows={3}
-              value={bio}
-              onChange={(e) => setBio(e.target.value)}
-              placeholder="Fale brevemente sobre você, sua área ou rotina..."
-              className="w-full rounded-xl border border-slate-200 p-3 text-xs leading-relaxed"
-            />
-          </div>
-        </div>
-
-        <div className="space-y-3 rounded-2xl bg-white p-4 shadow-2xs">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-            Contato e Segurança
-          </h2>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="mb-1 block text-[11px] font-medium text-slate-500">E-mail *</label>
-              <input
-                type="email"
                 required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-[11px] font-medium text-slate-500">Celular</label>
-              <input
-                type="tel"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="(88) 99999-9999"
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3 border-t border-slate-100 pt-2">
-            <div>
-              <label className="mb-1 block text-[11px] font-medium text-slate-500">
-                Nova Senha
-              </label>
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Em branco para manter"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
                 className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
               />
             </div>
 
             <div>
               <label className="mb-1 block text-[11px] font-medium text-slate-500">
-                Confirmar Senha
+                Descrição Pessoal (Bio)
               </label>
-              <input
-                type="password"
-                value={passwordConfirmation}
-                onChange={(e) => setPasswordConfirmation(e.target.value)}
-                placeholder="Repita a nova senha"
-                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+              <textarea
+                rows={3}
+                value={bio}
+                onChange={(e) => setBio(e.target.value)}
+                placeholder="Fale brevemente sobre você, sua área ou rotina..."
+                className="w-full rounded-xl border border-slate-200 p-3 text-xs leading-relaxed"
               />
             </div>
           </div>
-        </div>
 
-        <button
-          type="submit"
-          disabled={saving}
-          className="flex w-full items-center justify-center gap-1.5 rounded-2xl bg-indigo-600 py-3 text-xs font-semibold text-white shadow-sm disabled:opacity-50"
-        >
-          <Save className="h-4 w-4" /> {saving ? 'Salvando...' : 'Salvar Perfil'}
-        </button>
-      </form>
+          <div className="space-y-3 rounded-2xl bg-white p-4 shadow-2xs">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+              Contato e Segurança
+            </h2>
+
+            <div className="space-y-3">
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-slate-500">E-mail *</label>
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-slate-500">Celular</label>
+                <input
+                  type="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="(88) 99999-9999"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 border-t border-slate-100 pt-2">
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-slate-500">
+                  Nova Senha
+                </label>
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Opcional"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-slate-500">
+                  Confirmar Senha
+                </label>
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  value={passwordConfirmation}
+                  onChange={(e) => setPasswordConfirmation(e.target.value)}
+                  placeholder="Repita a senha"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={handleCancelEdit}
+              className="flex-1 rounded-2xl bg-slate-200/80 py-3 text-xs font-semibold text-slate-700"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="flex-1 rounded-2xl bg-indigo-600 py-3 text-xs font-semibold text-white shadow-sm disabled:opacity-50"
+            >
+              <span className="inline-flex items-center justify-center gap-1.5">
+                <Save className="h-4 w-4" />
+                {saving ? 'Salvando...' : 'Salvar Alterações'}
+              </span>
+            </button>
+          </div>
+        </form>
+      )}
     </div>
   );
 };
@@ -544,6 +746,8 @@ export const FriendsPage: React.FC = () => {
   // Modal para convidar um amigo para um Espaço
   const [inviteFriendModal, setInviteFriendModal] = useState<any | null>(null);
   const [selectedSpaceId, setSelectedSpaceId] = useState<number | ''>('');
+
+  useLockBodyScroll(Boolean(inviteFriendModal));
 
   const loadSocial = async () => {
     try {

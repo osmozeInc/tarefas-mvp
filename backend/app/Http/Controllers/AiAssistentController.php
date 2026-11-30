@@ -99,6 +99,7 @@ class AiAssistentController extends Controller
         ]);
 
         $user = $request->user();
+        $actorName = trim((string) ($user->nickname ?: $user->name));
 
         // REORDENAR ESPAÇOS DO USUÁRIO (Drag & Drop)
         if ($validated['action'] === 'reorder_spaces') {
@@ -140,7 +141,7 @@ class AiAssistentController extends Controller
                         $this->sendUserNotification(
                             $mId,
                             $house->name,
-                            "{$user->name} convidou você para participar do espaço \"{$house->name}\".",
+                            "{$actorName} convidou você para participar do espaço \"{$house->name}\".",
                             '/friends'
                         );
                     }
@@ -178,7 +179,7 @@ class AiAssistentController extends Controller
                     $this->sendUserNotification(
                         (int) $friendId,
                         $house->name,
-                        "{$user->name} convidou você para participar do espaço \"{$house->name}\".",
+                        "{$actorName} convidou você para participar do espaço \"{$house->name}\".",
                         '/friends'
                     );
                 }
@@ -206,7 +207,7 @@ class AiAssistentController extends Controller
                         $this->sendUserNotification(
                             $member->id,
                             $house->name,
-                            "{$user->name} entrou no espaço \"{$house->name}\".",
+                            "{$actorName} entrou no espaço \"{$house->name}\".",
                             "/houses/{$house->id}"
                         );
                     }
@@ -258,7 +259,7 @@ class AiAssistentController extends Controller
                     $this->sendUserNotification(
                         (int) $mentionedId,
                         $houseName,
-                        "{$user->name} mencionou você na tarefa: \"{$task->title}\"",
+                        "{$actorName} mencionou você na tarefa: \"{$task->title}\"",
                         "/houses/{$houseId}"
                     );
                     $notifiedUsers[] = (int) $mentionedId;
@@ -270,7 +271,7 @@ class AiAssistentController extends Controller
                 $this->sendUserNotification(
                     $assignedId,
                     $houseName,
-                    "{$user->name} atribuiu uma tarefa para você: \"{$task->title}\"",
+                    "{$actorName} atribuiu uma tarefa para você: \"{$task->title}\"",
                     "/houses/{$houseId}"
                 );
                 $notifiedUsers[] = $assignedId;
@@ -327,7 +328,7 @@ class AiAssistentController extends Controller
                     $this->sendUserNotification(
                         (int) $mentionedId,
                         $houseName,
-                        "{$user->name} mencionou você em: \"{$task->title}\"",
+                        "{$actorName} mencionou você em: \"{$task->title}\"",
                         "/houses/{$task->house_id}"
                     );
                 }
@@ -341,7 +342,7 @@ class AiAssistentController extends Controller
                     $this->sendUserNotification(
                         $assignedId,
                         $houseName,
-                        "{$user->name} atribuiu a tarefa \"{$task->title}\" para você.",
+                        "{$actorName} atribuiu a tarefa \"{$task->title}\" para você.",
                         "/houses/{$task->house_id}"
                     );
                 }
@@ -701,6 +702,7 @@ class AiAssistentController extends Controller
         ]);
 
         $user = $request->user();
+        $actorName = trim((string) ($user->nickname ?: $user->name));
 
         if ($validated['action'] === 'send_friend_request') {
             $targetId = (int) $validated['target_id'];
@@ -714,7 +716,7 @@ class AiAssistentController extends Controller
             $this->sendUserNotification(
                 $targetId,
                 'Amizades',
-                "{$user->name} (#{$user->id}) enviou um pedido de amizade para você.",
+                "{$actorName} (#{$user->id}) enviou um pedido de amizade para você.",
                 '/friends'
             );
 
@@ -737,7 +739,7 @@ class AiAssistentController extends Controller
                 $this->sendUserNotification(
                     $req->sender_id,
                     'Amizades',
-                    "{$user->name} aceitou seu pedido de amizade!",
+                    "{$actorName} aceitou seu pedido de amizade!",
                     '/friends'
                 );
             } else {
@@ -774,7 +776,7 @@ class AiAssistentController extends Controller
                 $this->sendUserNotification(
                     $targetId,
                     $house->name,
-                    "{$user->name} convidou você para participar do espaço \"{$house->name}\".",
+                    "{$actorName} convidou você para participar do espaço \"{$house->name}\".",
                     '/friends'
                 );
             }
@@ -806,9 +808,10 @@ class AiAssistentController extends Controller
 
     private function notifySpaceMembers(Task $task, $sender, string $verb): void
     {
-        $house = House::with('members:id,name')->find($task->house_id);
+        $house = House::with('members:id,name,nickname')->find($task->house_id);
         if (!$house) return;
 
+        $senderName = trim((string) ($sender->nickname ?: $sender->name));
         $typeLabel = $task->type === 'list' ? 'a lista' : ($task->type === 'note' ? 'a nota' : 'a tarefa');
 
         foreach ($house->members as $member) {
@@ -817,7 +820,7 @@ class AiAssistentController extends Controller
             $this->sendUserNotification(
                 $member->id,
                 $house->name,
-                "{$sender->name} {$verb} {$typeLabel}: \"{$task->title}\"",
+                "{$senderName} {$verb} {$typeLabel}: \"{$task->title}\"",
                 "/houses/{$house->id}"
             );
         }
@@ -882,6 +885,31 @@ class AiAssistentController extends Controller
             'status_text'       => $target->status_text,
             'friendship_status' => $friendshipStatus,
             'request_id'        => $requestId,
+        ]);
+    }
+
+    public function userSummary(Request $request)
+    {
+        $user = $request->user();
+
+        $spacesCount = $user->houses()->count();
+
+        $friendsCount = DB::table('friendships')
+            ->where('status', 'accepted')
+            ->where(function ($q) use ($user) {
+                $q->where('sender_id', $user->id)->orWhere('receiver_id', $user->id);
+            })
+            ->count();
+
+        $completedCount = Task::where('completed_by', $user->id)->count();
+
+        $createdCount = Task::where('created_by', $user->id)->count();
+
+        return response()->json([
+            'spaces_count'    => $spacesCount,
+            'friends_count'   => $friendsCount,
+            'completed_count' => $completedCount,
+            'created_count'   => $createdCount,
         ]);
     }
 }

@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import api from '../services/api';
 import { UserAvatar } from '../pages/SecondaryPages';
+import { BottomSheetModal } from './BottomSheetModal';
 
 interface MemberSummary {
   id: number;
@@ -146,13 +147,11 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({
   };
 
   return (
-    <div
-      onClick={onClose}
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-xs"
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md space-y-4 rounded-t-3xl bg-white p-5 shadow-2xl"
+    <>
+      <BottomSheetModal
+        isOpen={Boolean(member)}
+        onClose={onClose}
+        className="max-h-[88dvh] overflow-y-auto space-y-4 px-5 pb-6 pt-2.5"
       >
         {/* Cabeçalho */}
         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
@@ -166,7 +165,7 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({
           </button>
         </div>
 
-        {/* Identidade (Foto + Apelido preto + #ID cinza estilo Discord) */}
+        {/* Identidade */}
         <div className="flex items-center gap-3.5">
           <UserAvatar
             user={{
@@ -182,10 +181,10 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({
               <span className="shrink-0 font-mono text-xs font-medium text-slate-400">
                 #{member.id}
               </span>
-              
             </div>
-            
-            <p className="mt-0.5 truncate text-xs text-slate-500">{member.name}</p>
+            {profile?.status_text && (
+              <p className="mt-0.5 truncate text-xs text-slate-500">{profile.status_text}</p>
+            )}
           </div>
         </div>
 
@@ -206,7 +205,7 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({
           )
         )}
 
-        {/* Botão de Conexão / Amizade (apenas para outros usuários) */}
+        {/* Botão de Conexão / Amizade */}
         {!isMe && !loading && profile && (
           <div className="border-t border-slate-100 pt-3">
             {profile.friendship_status === 'accepted' ? (
@@ -235,7 +234,7 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({
           </div>
         )}
 
-        {/* Permissão no Espaço (Texto limpo por padrão; edição só ao clicar em Editar) */}
+        {/* Permissão no Espaço */}
         <div className="border-t border-slate-100 pt-3">
           <div className="flex items-center justify-between">
             <div>
@@ -303,16 +302,13 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({
             </div>
           )}
         </div>
-      </div>
+      </BottomSheetModal>
 
       {/* Modal próprio de confirmação para remover do espaço */}
       {confirmRemove && (
         <div
-          onClick={(e) => {
-            e.stopPropagation();
-            setConfirmRemove(false);
-          }}
-          className="fixed inset-0 z-60 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+          onClick={() => setConfirmRemove(false)}
+          className="fixed inset-0 z-60 flex items-center justify-center overflow-hidden bg-black/60 p-4 backdrop-blur-xs"
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -347,6 +343,6 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 };

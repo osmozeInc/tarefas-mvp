@@ -31,6 +31,7 @@ Route::middleware('auth:sanctum')->group(function () {
     // Usuário, Perfil, Push e Notificações
     Route::get('/user', [AuthController::class, 'me']);
     Route::put('/user', [AiAssistentController::class, 'updateProfile']);
+    Route::get('/user/summary', [AiAssistentController::class, 'userSummary']);
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::post('/push-subscriptions', [AuthController::class, 'savePushSubscription']);
     Route::get('/notifications', [AuthController::class, 'notifications']);

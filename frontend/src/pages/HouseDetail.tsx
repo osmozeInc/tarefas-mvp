@@ -27,10 +27,24 @@ import {
 import api from '../services/api';
 import { cache } from '../services/cache';
 import { useAuth } from '../contexts/AuthContext';
-import { HouseDetailSkeleton } from '../components/Skeletons';
 import { ItemModal } from '../components/ItemModal';
+import { HouseDetailSkeleton } from '../components/Skeletons';
+import { useLockBodyScroll } from '../components/BottomSheetModal';
 import { MemberProfileModal } from '../components/MemberProfileModal';
 import { SpaceIcon, SPACE_ICON_OPTIONS, normalizeIconKey } from '../components/SpaceIcon';
+
+function getTodayDateString(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function isTaskOverdue(task: any): boolean {
+  if (!task?.due_date || task.completed_at) return false;
+  return String(task.due_date).substring(0, 10) < getTodayDateString();
+}
 
 export const HouseDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -48,7 +62,7 @@ export const HouseDetail: React.FC = () => {
 
   const [house, setHouse] = useState<any>(() => cache.get(`house_${id}`, null));
   const [tasks, setTasks] = useState<any[]>(() => cache.get(`tasks_${id}`, []));
-  const [messages, setMessages] = useState<any[]>([]);
+  const [messages, setMessages] = useState<any[]>(() => cache.get(`messages_${id}`, []));
   const [stats, setStats] = useState<any>(() => cache.get(`stats_${id}`, null));
   const [copied, setCopied] = useState(false);
 
@@ -83,6 +97,8 @@ export const HouseDetail: React.FC = () => {
   const [chatInput, setChatInput] = useState('');
 
   const [loadingTaskId, setLoadingTaskId] = useState<number | null>(null);
+
+  useLockBodyScroll(Boolean(inviteModalOpen || completingTask || confirmAddFriend));
 
   const myRole = house?.members?.find((m: any) => m.id === user?.id)?.pivot?.role || 'guest';
   const canInteract = myRole === 'owner' || myRole === 'resident';
@@ -128,6 +144,7 @@ export const HouseDetail: React.FC = () => {
 
   const loadMessages = async () => {
     const { data } = await api.get(`/houses/${id}/messages`);
+    cache.set(`messages_${id}`, data);
     setMessages(data);
   };
 
@@ -152,6 +169,7 @@ export const HouseDetail: React.FC = () => {
       api.get('/social/state').then((res) => setFriendsList(res.data?.friends || [])).catch(() => {});
     }
     if (tab === 'chat') {
+      setMessages(cache.get(`messages_${id}`, []));
       loadMessages();
       const interval = setInterval(loadMessages, 4000);
       return () => clearInterval(interval);
@@ -289,9 +307,7 @@ export const HouseDetail: React.FC = () => {
 
   // Filtragem e Ordenação Estrita: 1º Tarefas (por urgência) -> 2º Listas -> 3º Notas
   const { sortedTasksOnly, sortedListsOnly, sortedNotesOnly, totalFiltered } = useMemo(() => {
-    const now = new Date();
-    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
-    const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+    const todayStr = getTodayDateString();
 
     const filtered = tasks.filter((t) => {
       const normalizedType = t.type === 'list' ? 'list' : t.type === 'note' ? 'note' : 'task';
@@ -315,10 +331,10 @@ export const HouseDetail: React.FC = () => {
           if (t.due_date) return false;
         } else {
           if (!t.due_date) return false;
-          const due = new Date(t.due_date);
-          if (whenFilter === 'overdue' && due >= startOfToday) return false;
-          if (whenFilter === 'today' && due > endOfToday) return false;
-          if (whenFilter === 'future' && due <= endOfToday) return false;
+          const dueStr = String(t.due_date).substring(0, 10);
+          if (whenFilter === 'overdue' && dueStr >= todayStr) return false;
+          if (whenFilter === 'today' && dueStr > todayStr) return false;
+          if (whenFilter === 'future' && dueStr <= todayStr) return false;
         }
       }
 
@@ -331,18 +347,27 @@ export const HouseDetail: React.FC = () => {
     const tList = filtered
       .filter((t) => t.type !== 'list' && t.type !== 'note')
       .sort((a, b) => {
+        // 1. Em foco primeiro
         const focusA = a.in_progress_by && !a.completed_at ? 1 : 0;
         const focusB = b.in_progress_by && !b.completed_at ? 1 : 0;
         if (focusA !== focusB) return focusB - focusA;
 
+        // 2. Tarefas em atraso no topo
+        const overdueA = isTaskOverdue(a) ? 1 : 0;
+        const overdueB = isTaskOverdue(b) ? 1 : 0;
+        if (overdueA !== overdueB) return overdueB - overdueA;
+
+        // 3. Prioridade (Alta > Média > Baixa)
         const pA = weight[a.priority] || 2;
         const pB = weight[b.priority] || 2;
         if (pA !== pB) return pB - pA;
 
-        const dA = a.due_date ? new Date(a.due_date).getTime() : Number.MAX_SAFE_INTEGER;
-        const dB = b.due_date ? new Date(b.due_date).getTime() : Number.MAX_SAFE_INTEGER;
-        if (dA !== dB) return dA - dB;
+        // 4. Prazo mais próximo
+        const dA = a.due_date ? String(a.due_date).substring(0, 10) : '9999-99-99';
+        const dB = b.due_date ? String(b.due_date).substring(0, 10) : '9999-99-99';
+        if (dA !== dB) return dA.localeCompare(dB);
 
+        // 5. Ordem alfabética
         return String(a.title || '').localeCompare(String(b.title || ''), 'pt-BR');
       });
 
@@ -519,11 +544,12 @@ export const HouseDetail: React.FC = () => {
                 <div className="space-y-2">
                   {sortedTasksOnly.map((task) => {
                     const isInProgress = Boolean(task.in_progress_by && !task.completed_at);
+                    const isOverdue = isTaskOverdue(task);
                     const isLoading = loadingTaskId === task.id;
                     const assigneeNames =
                       Array.isArray(task.assignees) && task.assignees.length > 0
-                        ? task.assignees.map((a: any) => a.name).join(', ')
-                        : task.assignee?.name || '';
+                        ? task.assignees.map((a: any) => a.nickname || a.name).join(', ')
+                        : task.assignee?.nickname || task.assignee?.name || '';
 
                     const card = (
                       <div
@@ -531,6 +557,8 @@ export const HouseDetail: React.FC = () => {
                         className={`flex cursor-pointer items-center justify-between gap-3 p-3.5 transition active:scale-[0.99] ${
                           isLoading
                             ? 'card-loading-inner bg-white'
+                            : isOverdue
+                            ? 'rounded-2xl border-2 border-red-500 bg-red-50/40 shadow-2xs'
                             : isInProgress
                             ? 'rounded-2xl border-2 border-amber-300 bg-amber-50/90 shadow-2xs'
                             : 'rounded-2xl border border-slate-200/80 bg-white shadow-2xs'
@@ -547,15 +575,24 @@ export const HouseDetail: React.FC = () => {
                               {task.title}
                             </p>
                           </div>
-                          <p className="mt-0.5 truncate text-[11px] text-slate-400">
-                            {task.completed_at
-                              ? `Concluída por ${task.completer?.nickname || task.completer?.name || 'Usuário'}`
-                              : `Tarefa${
-                                  task.due_date
-                                    ? ` • ${new Date(task.due_date).toLocaleDateString('pt-BR', { timeZone: 'UTC' })}`
-                                    : ''
-                                }${assigneeNames ? ` • ${assigneeNames}` : ''}`}
-                          </p>
+
+                          {task.completed_at ? (
+                            <p className="mt-0.5 truncate text-[11px] text-slate-400">
+                              Concluída por {task.completer?.nickname || task.completer?.name || 'Usuário'}
+                            </p>
+                          ) : isOverdue ? (
+                            <p className="mt-0.5 text-[11px] font-semibold text-red-500">
+                              Em atraso
+                            </p>
+                          ) : (
+                            <p className="mt-0.5 truncate text-[11px] text-slate-400">
+                              Tarefa
+                              {task.due_date
+                                ? ` • ${new Date(task.due_date).toLocaleDateString('pt-BR', { timeZone: 'UTC' })}`
+                                : ''}
+                              {assigneeNames ? ` • ${assigneeNames}` : ''}
+                            </p>
+                          )}
                         </div>
 
                         {canInteract && (
