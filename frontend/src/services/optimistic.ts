@@ -69,9 +69,48 @@ export function applyOptimistic<T extends Record<string, any>>(task: T, seq: num
   return { ...task, ...entry.patch };
 }
 
+// ---- Itens recém-criados ----
+// Mesma regra dos patches: o item real (já com id do servidor) fica visível até chegar uma
+// leitura iniciada DEPOIS de a criação terminar. Evita o card sumir e voltar quando um GET
+// antigo responde sem ele.
+
+const created = new Map<number, { task: Record<string, any>; settledAt: number }>();
+
+/** Chamar quando o POST de criação responder com a tarefa real. */
+export function trackCreated(task: Record<string, any>): void {
+  if (!task || typeof task.id !== 'number') return;
+  created.set(task.id, { task, settledAt: fetchSeq });
+}
+
+/** Esquecer um item criado (ex.: excluído antes da próxima leitura). */
+export function forgetCreated(taskId: number): void {
+  created.delete(taskId);
+}
+
+/**
+ * Acrescenta à leitura `seq` os itens recém-criados que ela ainda não enxerga.
+ * `houseId` restringe a um espaço (telas de Espaço).
+ */
+export function mergeCreated<T extends Record<string, any>>(tasks: T[], seq: number, houseId?: number): T[] {
+  if (created.size === 0) return tasks;
+  const ids = new Set(tasks.map((t) => t.id));
+  const extra: T[] = [];
+  created.forEach((entry, id) => {
+    if (seq > entry.settledAt) {
+      created.delete(id);
+      return;
+    }
+    if (ids.has(id)) return;
+    if (houseId !== undefined && Number(entry.task.house_id) !== houseId) return;
+    extra.push(entry.task as T);
+  });
+  return extra.length > 0 ? [...tasks, ...extra] : tasks;
+}
+
 /** Somente para testes. */
 export function __resetOptimisticForTests(): void {
   fetchSeq = 0;
   entries.clear();
   lastAccepted.clear();
+  created.clear();
 }

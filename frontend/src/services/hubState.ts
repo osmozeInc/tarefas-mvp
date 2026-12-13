@@ -1,12 +1,20 @@
 import api from './api';
 import { cache } from './cache';
 import { applyPendingChecklist } from './syncQueue';
-import { acceptResponse, applyOptimistic, beginFetch } from './optimistic';
+import { acceptResponse, applyOptimistic, beginFetch, mergeCreated } from './optimistic';
 
-/** Reaplica ações otimistas e checklist pendente sobre tarefas vindas do servidor. */
-export function reconcileTasks<T extends Record<string, any>>(tasks: T[] | unknown, seq: number): T[] {
+/**
+ * Reaplica ações otimistas e checklist pendente sobre tarefas vindas do servidor e acrescenta
+ * itens recém-criados que a leitura ainda não enxerga. `houseId` restringe a um espaço.
+ */
+export function reconcileTasks<T extends Record<string, any>>(
+  tasks: T[] | unknown,
+  seq: number,
+  houseId?: number
+): T[] {
   if (!Array.isArray(tasks)) return [];
-  return tasks.map((task) => applyPendingChecklist(applyOptimistic(task, seq)));
+  const reconciled = tasks.map((task) => applyPendingChecklist(applyOptimistic(task, seq)));
+  return mergeCreated(reconciled, seq, houseId);
 }
 
 /**

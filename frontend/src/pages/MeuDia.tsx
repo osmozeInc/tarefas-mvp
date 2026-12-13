@@ -12,9 +12,8 @@ import {
   Clock,
 } from 'lucide-react';
 import { queueTaskChecklistSave, runTaskAction } from '../services/syncQueue';
-import { setOptimisticPatch, settleOptimisticPatch } from '../services/optimistic';
+import { forgetCreated, setOptimisticPatch, settleOptimisticPatch } from '../services/optimistic';
 import { fetchHubState } from '../services/hubState';
-import api from '../services/api';
 import { cache } from '../services/cache';
 import { useAuth } from '../contexts/AuthContext';
 import { ItemModal } from '../components/ItemModal';
@@ -23,6 +22,8 @@ import { MeuPainelSkeleton } from '../components/Skeletons';
 import { useLockBodyScroll } from '../components/BottomSheetModal';
 import { SpeedDial } from '../components/SpeedDial';
 import { PushBanner } from '../components/PushBanner';
+import { SavingFrame } from '../components/SavingFrame';
+import { useItemSaver } from '../hooks/useItemSaver';
 import {
   buildStatusPatch,
   isActionableTask,
@@ -76,10 +77,41 @@ export const MeuDia: React.FC = () => {
     loadState(false);
   }, []);
 
+  // Salvamento sem bloquear: modal fecha na hora, card mostra que está salvando
+  const saver = useItemSaver({
+    buildTempItem: (payload) => {
+      const space = (panelState?.spaces || []).find((s: any) => s.id === Number(payload.house_id));
+      return {
+        ...payload,
+        house_id: Number(payload.house_id),
+        house: space ? { id: space.id, name: space.name, icon: space.icon } : null,
+      };
+    },
+    onCreated: (task) =>
+      setPanelState((prev: any) =>
+        prev && !(prev.all_tasks || []).some((t: any) => t.id === task.id)
+          ? { ...prev, all_tasks: [...(prev.all_tasks || []), task] }
+          : prev
+      ),
+    applyLocalPatch: (taskId, patch) => {
+      const current = (panelState?.all_tasks || []).find((t: any) => t.id === taskId);
+      patchTaskLocally(taskId, patch, current?.house_id);
+    },
+    reload: () => loadState(false),
+    resubmit: (payload) => handleSaveItem(payload),
+  });
+
+  // Itens temporários (criação em andamento) entram só na exibição, nunca no cache
+  const allTasks = useMemo(
+    () => [...(panelState?.all_tasks || []), ...saver.tempItems],
+    [panelState, saver.tempItems]
+  );
+  const isSaving = (item: any) => Boolean(item?._temp) || saver.pendingIds.has(item?.id);
+
   // Tudo é derivado de all_tasks (fonte única), já com os patches otimistas aplicados.
   // Ordenação: 1º Em Foco -> 2º Em atraso -> 3º Prioridade -> 4º Prazo -> 5º Menos membros -> 6º Nome
   const sortedTasksByPriority = useMemo(() => {
-    const list = (panelState?.all_tasks || []).filter(
+    const list = allTasks.filter(
       (t: any) => !t.completed_at && isActionableTask(t) && !isUpcomingRecurrence(t)
     );
 
@@ -108,15 +140,15 @@ export const MeuDia: React.FC = () => {
 
       return String(a.title || '').localeCompare(String(b.title || ''), 'pt-BR');
     });
-  }, [panelState]);
+  }, [allTasks]);
 
   const listsAndNotes = useMemo(() => {
-    const open = (panelState?.all_tasks || []).filter((t: any) => !t.completed_at);
+    const open = allTasks.filter((t: any) => !t.completed_at);
     return [
       ...open.filter((t: any) => t.type === 'list'),
       ...open.filter((t: any) => t.type === 'note'),
     ];
-  }, [panelState]);
+  }, [allTasks]);
 
   // Aplica um patch na tarefa no estado do painel e nos caches (Meu Painel + Espaço)
   const patchTaskLocally = (taskId: number, patch: Record<string, any>, houseId?: number) => {
@@ -167,11 +199,15 @@ export const MeuDia: React.FC = () => {
     const { _debounce, ...cleanPayload } = payload;
     const taskId: number | undefined = cleanPayload.task_id;
 
+    let revert: Record<string, any> = {};
     if (cleanPayload.action === 'update' && taskId) {
       const patch: Record<string, any> = {};
       EDITABLE_FIELDS.forEach((key) => {
         if (cleanPayload[key] !== undefined) patch[key] = cleanPayload[key];
       });
+      // Valores anteriores, para desfazer na hora se o servidor recusar
+      const current = (panelState?.all_tasks || []).find((t: any) => t.id === taskId);
+      revert = Object.fromEntries(Object.keys(patch).map((key) => [key, current?.[key] ?? null]));
 
       setActiveItem((prev: any) => (prev && prev.id === taskId ? { ...prev, ...patch } : prev));
       // Checklist com debounce é protegido pela própria fila (applyPendingChecklist)
@@ -179,27 +215,32 @@ export const MeuDia: React.FC = () => {
       patchTaskLocally(taskId, patch, cleanPayload.house_id);
     }
 
+    // Marcar item do checklist na visualização: fila com debounce, modal continua aberto
     if (_debounce && taskId) {
       queueTaskChecklistSave(taskId, cleanPayload, () => loadState(false));
       return;
     }
 
     if (!taskId) {
-      await api.post('/hub/action', cleanPayload);
-      loadState(false);
+      await saver.createItem(cleanPayload);
+      return;
+    }
+
+    if (cleanPayload.action === 'update') {
+      await saver.updateItem(taskId, cleanPayload, revert);
       return;
     }
 
     try {
       await runTaskAction(taskId, cleanPayload);
     } finally {
-      if (cleanPayload.action === 'update') settleOptimisticPatch(taskId);
       loadState(false);
     }
   };
 
   const handleDeleteItem = async (taskId: number) => {
     await runTaskAction(taskId, { action: 'delete', task_id: taskId });
+    forgetCreated(taskId);
     setModalOpen(false);
     setActiveItem(null);
     await loadState(false);
@@ -279,8 +320,8 @@ export const MeuDia: React.FC = () => {
             const isFuture = isFutureTask(task);
 
             return (
+              <SavingFrame key={task.id} saving={isSaving(task)}>
               <div
-                key={task.id}
                 onClick={() => openDetailModal(task)}
                 className={`flex cursor-pointer items-center justify-between gap-2 p-3.5 transition active:scale-[0.99] ${
                   isOverdue
@@ -388,6 +429,7 @@ export const MeuDia: React.FC = () => {
                 </div>
                 )}
               </div>
+              </SavingFrame>
             );
           })}
         </section>
@@ -403,8 +445,8 @@ export const MeuDia: React.FC = () => {
             {listsAndNotes.map((item: any) => {
               const isNote = item.type === 'note';
               return (
+                <SavingFrame key={item.id} saving={isSaving(item)}>
                 <div
-                  key={item.id}
                   onClick={() => openDetailModal(item)}
                   className={`cursor-pointer rounded-2xl border p-3.5 shadow-2xs transition active:scale-[0.99] ${
                     isNote
@@ -418,6 +460,7 @@ export const MeuDia: React.FC = () => {
                     <span className="truncate">{item.house?.name}</span>
                   </p>
                 </div>
+                </SavingFrame>
               );
             })}
           </div>

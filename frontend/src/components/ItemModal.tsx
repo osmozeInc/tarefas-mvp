@@ -338,8 +338,10 @@ export const ItemModal: React.FC<ItemModalProps> = ({
           : recurrence
         : 'none';
 
-    try {
-      await onSave({
+    // Não espera a API: o modal fecha já e a tela mostra o card salvando (erro vira aviso
+    // com "Tentar de novo"). Só este submit fecha; marcar checklist na visualização não.
+    Promise.resolve(
+      onSave({
         action: initialItem ? 'update' : 'create',
         task_id: initialItem?.id,
         house_id: Number(houseId),
@@ -355,12 +357,11 @@ export const ItemModal: React.FC<ItemModalProps> = ({
         checklist: type !== 'note' ? finalChecklist : [],
         is_numbered: type === 'list' ? isNumbered : false,
         notify_members: type !== 'task' && !isSoloSpace ? notifyMembers : false,
-      });
-      onClose();
-    } finally {
-      submitLockRef.current = false;
-      setSaving(false);
-    }
+      })
+    ).catch(() => {});
+    onClose();
+    submitLockRef.current = false;
+    setSaving(false);
   };
 
   const priorityText = (p: string) => {

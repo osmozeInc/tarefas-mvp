@@ -1,6 +1,7 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
+import { ToastHost } from './components/ToastHost';
 import { BottomMenu } from './components/BottomMenu';
 import {
   MeuPainelSkeleton,
@@ -64,6 +65,7 @@ const PrivateLayout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
     <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-start bg-slate-100 shadow-sm">
       <main className="flex-1">{children}</main>
       <BottomMenu />
+      <ToastHost />
     </div>
   );
 };

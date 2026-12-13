@@ -30,6 +30,7 @@ import {
   beginFetch,
   setOptimisticPatch,
   settleOptimisticPatch,
+  forgetCreated,
 } from '../services/optimistic';
 import { fetchHubState, reconcileTasks } from '../services/hubState';
 import {
@@ -45,6 +46,8 @@ import api from '../services/api';
 import { cache } from '../services/cache';
 import { useAuth } from '../contexts/AuthContext';
 import { ItemModal } from '../components/ItemModal';
+import { SavingFrame } from '../components/SavingFrame';
+import { useItemSaver } from '../hooks/useItemSaver';
 import { DefaultRoleSelector, type JoinRole } from '../components/DefaultRoleSelector';
 import { HouseDetailSkeleton } from '../components/Skeletons';
 import { useLockBodyScroll } from '../components/BottomSheetModal';
@@ -160,7 +163,7 @@ export const HouseDetail: React.FC = () => {
       // Resposta atrasada: uma leitura mais nova deste espaço já foi aplicada
       if (!acceptResponse(`house_${requestedId}`, seq)) return;
 
-      const mergedTasks = reconcileTasks(tasksRes.data, seq);
+      const mergedTasks = reconcileTasks(tasksRes.data, seq, Number(requestedId));
       cache.set(`house_${requestedId}`, houseRes.data);
       cache.set(`tasks_${requestedId}`, mergedTasks);
 
@@ -273,6 +276,7 @@ export const HouseDetail: React.FC = () => {
   const handleSaveItem = async (payload: any) => {
     const { _debounce, ...cleanPayload } = payload;
     const taskId: number | undefined = cleanPayload.task_id;
+    let revert: Record<string, any> = {};
 
     if (cleanPayload.action === 'update' && taskId) {
       const patch: Record<string, any> = {};
@@ -280,33 +284,42 @@ export const HouseDetail: React.FC = () => {
         if (cleanPayload[key] !== undefined) patch[key] = cleanPayload[key];
       });
 
+      // Valores anteriores, para desfazer na hora se o servidor recusar
+      const current = tasks.find((t) => t.id === taskId);
+      revert = Object.fromEntries(Object.keys(patch).map((key) => [key, current?.[key] ?? null]));
+
       setActiveItem((prev: any) => (prev && prev.id === taskId ? { ...prev, ...patch } : prev));
       // Checklist com debounce é protegido pela própria fila (applyPendingChecklist)
       if (!_debounce) setOptimisticPatch(taskId, patch);
       patchTaskLocally(taskId, patch);
     }
 
+    // Marcar item do checklist na visualização: fila com debounce, modal continua aberto
     if (_debounce && taskId) {
       queueTaskChecklistSave(taskId, cleanPayload, () => loadData(false));
       return;
     }
 
     if (!taskId) {
-      await api.post('/hub/action', cleanPayload);
-      loadData(false);
+      await saver.createItem(cleanPayload);
+      return;
+    }
+
+    if (cleanPayload.action === 'update') {
+      await saver.updateItem(taskId, cleanPayload, revert);
       return;
     }
 
     try {
       await runTaskAction(taskId, cleanPayload);
     } finally {
-      if (cleanPayload.action === 'update') settleOptimisticPatch(taskId);
       loadData(false);
     }
   };
 
   const handleDeleteItem = async (taskId: number) => {
     await runTaskAction(taskId, { action: 'delete', task_id: taskId });
+    forgetCreated(taskId);
     setModalOpen(false);
     setActiveItem(null);
     await loadData(true);
@@ -437,10 +450,29 @@ export const HouseDetail: React.FC = () => {
   ).filter((s: any) => s.id === house?.id || s.pivot?.role !== 'guest');
 
   // Filtragem e Ordenação Estrita: 1º Tarefas (por urgência) -> 2º Listas -> 3º Notas
+  // Salvamento sem bloquear: modal fecha na hora, card mostra que está salvando
+  const saver = useItemSaver({
+    buildTempItem: (payload) => ({ ...payload, house_id: Number(payload.house_id) }),
+    onCreated: (task) => {
+      if (Number(task.house_id) !== Number(id)) return;
+      setTasks((prev) => (prev.some((t) => t.id === task.id) ? prev : [...prev, task]));
+    },
+    applyLocalPatch: (taskId, patch) => patchTaskLocally(taskId, patch),
+    reload: () => loadData(false),
+    resubmit: (payload) => handleSaveItem(payload),
+  });
+
+  // Itens temporários (criação em andamento) entram só na exibição, nunca no cache
+  const visibleTasks = useMemo(
+    () => [...tasks, ...saver.tempItems.filter((t) => Number(t.house_id) === Number(id))],
+    [tasks, saver.tempItems, id]
+  );
+  const isSaving = (item: any) => Boolean(item?._temp) || saver.pendingIds.has(item?.id);
+
   const { sortedTasksOnly, sortedListsOnly, sortedNotesOnly, totalFiltered } = useMemo(() => {
     const todayStr = todayDateString();
 
-    const filtered = tasks.filter((t) => {
+    const filtered = visibleTasks.filter((t) => {
       const normalizedType = t.type === 'list' ? 'list' : t.type === 'note' ? 'note' : 'task';
 
       if (statusFilter === 'done') {
@@ -516,7 +548,7 @@ export const HouseDetail: React.FC = () => {
       sortedNotesOnly: nList,
       totalFiltered: tList.length + lList.length + nList.length,
     };
-  }, [tasks, statusFilter, typeFilter, whenFilter, search, user?.id]);
+  }, [visibleTasks, statusFilter, typeFilter, whenFilter, search, user?.id]);
 
   if (!house) return <HouseDetailSkeleton />;
 
@@ -575,7 +607,7 @@ export const HouseDetail: React.FC = () => {
                 }`}
               >
                 {t === 'tasks'
-                  ? `Itens (${tasks.filter((i) => !i.completed_at && isActionableTask(i)).length})`
+                  ? `Itens (${visibleTasks.filter((i) => !i.completed_at && isActionableTask(i)).length})`
                   : t === 'chat'
                   ? 'Chat'
                   : 'Resumo'}
@@ -691,8 +723,8 @@ export const HouseDetail: React.FC = () => {
                         : task.assignee?.nickname || task.assignee?.name || '';
 
                     return (
+                      <SavingFrame key={task.id} saving={isSaving(task)}>
                       <div
-                        key={task.id}
                         onClick={() => openDetailModal(task)}
                         className={`flex cursor-pointer items-center justify-between gap-3 p-3.5 transition active:scale-[0.99] ${
                           isOverdue
@@ -807,6 +839,7 @@ export const HouseDetail: React.FC = () => {
                           </div>
                         )}
                       </div>
+                      </SavingFrame>
                     );
                   })}
                 </div>
@@ -815,8 +848,8 @@ export const HouseDetail: React.FC = () => {
               {sortedListsOnly.length > 0 && (
                 <div className="grid grid-cols-2 gap-2.5">
                   {sortedListsOnly.map((listItem) => (
+                    <SavingFrame key={listItem.id} saving={isSaving(listItem)}>
                     <div
-                      key={listItem.id}
                       onClick={() => openDetailModal(listItem)}
                       className="cursor-pointer rounded-2xl border border-indigo-100 bg-white p-3.5 shadow-2xs transition active:scale-[0.99]"
                     >
@@ -828,6 +861,7 @@ export const HouseDetail: React.FC = () => {
                         Lista • {Array.isArray(listItem.checklist) ? listItem.checklist.length : 0} itens
                       </p>
                     </div>
+                    </SavingFrame>
                   ))}
                 </div>
               )}
@@ -835,8 +869,8 @@ export const HouseDetail: React.FC = () => {
               {sortedNotesOnly.length > 0 && (
                 <div className="grid grid-cols-2 gap-2.5">
                   {sortedNotesOnly.map((note) => (
+                    <SavingFrame key={note.id} saving={isSaving(note)}>
                     <div
-                      key={note.id}
                       onClick={() => openDetailModal(note)}
                       className="cursor-pointer rounded-2xl border border-amber-200/80 bg-amber-50/70 p-3.5 shadow-2xs transition active:scale-[0.99]"
                     >
@@ -846,6 +880,7 @@ export const HouseDetail: React.FC = () => {
                       </div>
                       <p className="mt-1 text-[11px] text-amber-700/80">Nota</p>
                     </div>
+                    </SavingFrame>
                   ))}
                 </div>
               )}

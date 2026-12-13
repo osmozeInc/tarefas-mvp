@@ -162,3 +162,18 @@ html[data-theme="slate"] {
   z-index: 1;
   border-radius: 14px;
 }
+/* Card dentro da borda giratória: raio acompanha o miolo (1rem - 2px) e o card fica inerte */
+.card-saving {
+  pointer-events: none;
+}
+
+.card-saving > * {
+  border-radius: 14px;
+  opacity: 0.75;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card-loading-wrap::before {
+    animation-duration: 4s;
+  }
+}
