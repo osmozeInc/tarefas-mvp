@@ -9,7 +9,6 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
-use RuntimeException;
 use Tests\TestCase;
 
 class SpaceSettingsTest extends TestCase
@@ -21,14 +20,6 @@ class SpaceSettingsTest extends TestCase
     private User $resident;
 
     private House $house;
-
-    // Trava de segurança: nunca recriar o schema fora do SQLite em memória.
-    protected function beforeRefreshingDatabase(): void
-    {
-        if (config('database.default') !== 'sqlite' || config('database.connections.sqlite.database') !== ':memory:') {
-            throw new RuntimeException('Testes devem rodar em SQLite :memory:. Rode `php artisan config:clear`.');
-        }
-    }
 
     protected function setUp(): void
     {

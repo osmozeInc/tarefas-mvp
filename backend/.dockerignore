@@ -4,4 +4,6 @@
 /public/storage
 /storage/*.key
 .env
+.env.*
+!.env.example
 .phpunit.result.cache
