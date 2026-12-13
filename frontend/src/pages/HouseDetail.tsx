@@ -700,7 +700,7 @@ export const HouseDetail: React.FC = () => {
                             : isInProgress
                             ? 'rounded-2xl border-2 border-amber-300 bg-amber-50/90 shadow-2xs'
                             : isFuture
-                            ? 'rounded-2xl border border-dashed border-slate-200 bg-slate-50/70'
+                            ? 'rounded-2xl border border-dashed border-slate-300 bg-white/75'
                             : 'rounded-2xl border border-slate-200/80 bg-white shadow-2xs'
                         }`}
                       >
@@ -731,10 +731,8 @@ export const HouseDetail: React.FC = () => {
                           ) : isFuture ? (
                             <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-slate-400">
                               <Clock className="h-3 w-3 shrink-0" />
-                              <span className="truncate">
-                                Futura · {formatDueShort(task)}
-                                {assigneeNames ? ` • ${assigneeNames}` : ''}
-                              </span>
+                              {/* Enquanto for futura, sem responsáveis: só o prazo */}
+                              <span className="truncate">Tarefa futura · {formatDueShort(task)}</span>
                             </p>
                           ) : (
                             <p className="mt-0.5 truncate text-[11px] text-slate-400">
