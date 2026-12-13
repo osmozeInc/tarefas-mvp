@@ -21,8 +21,16 @@ interface House {
   pending_tasks_count: number;
   // Listas e notas abertas (não contam como pendência)
   open_items_count?: number;
-  members?: { id: number; name: string; email: string }[];
+  members?: SpaceMember[];
   pivot: { role: string; position?: number };
+}
+
+// O backend não envia e-mail de participantes (só dados públicos)
+interface SpaceMember {
+  id: number;
+  name: string;
+  nickname?: string | null;
+  avatar?: string | null;
 }
 
 export const Home: React.FC = () => {
@@ -182,7 +190,7 @@ export const Home: React.FC = () => {
   };
 
   const knownContacts = useMemo(() => {
-    const map = new Map<number, { id: number; name: string; email: string }>();
+    const map = new Map<number, SpaceMember>();
     houses.forEach((h) => {
       h.members?.forEach((m) => {
         if (m.id !== user?.id) map.set(m.id, m);

@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Models\House;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
@@ -106,5 +108,68 @@ class UserPrivacyTest extends TestCase
     public function test_search_never_returns_the_searcher(): void
     {
         $this->search('#'.$this->me->id)->assertJsonCount(0);
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $users
+     */
+    private function assertNoEmails(array $users, string $where): void
+    {
+        $this->assertNotEmpty($users, $where);
+        foreach ($users as $u) {
+            $this->assertArrayHasKey('id', $u, $where);
+            $this->assertArrayNotHasKey('email', $u, $where);
+        }
+    }
+
+    public function test_space_members_never_expose_email(): void
+    {
+        $house = House::create(['name' => 'Espaço']);
+        $house->members()->attach($this->me->id, ['role' => 'owner']);
+        $house->members()->attach($this->target->id, ['role' => 'resident']);
+        Sanctum::actingAs($this->me);
+
+        $state = $this->getJson('/api/hub/state')->assertOk();
+        $this->assertNoEmails($state->json('spaces.0.members'), 'hub state');
+
+        $show = $this->getJson("/api/houses/{$house->id}")->assertOk();
+        $this->assertNoEmails($show->json('members'), 'houses.show');
+        $this->assertSame('resident', collect($show->json('members'))->firstWhere('id', $this->target->id)['pivot']['role']);
+
+        $update = $this->putJson("/api/houses/{$house->id}", ['name' => 'Espaço 2'])->assertOk();
+        $this->assertNoEmails($update->json('members'), 'houses.update');
+
+        $hubUpdate = $this->postJson('/api/hub/action', [
+            'action' => 'update_space',
+            'house_id' => $house->id,
+            'name' => 'Espaço 3',
+        ])->assertOk();
+        $this->assertNoEmails($hubUpdate->json('house.members'), 'hub update_space');
+
+        $store = $this->postJson('/api/houses', ['name' => 'Novo'])->assertCreated();
+        $this->assertNoEmails($store->json('members'), 'houses.store');
+    }
+
+    public function test_friends_and_friend_requests_never_expose_email(): void
+    {
+        $requester = User::factory()->create();
+        DB::table('friendships')->insert([
+            ['sender_id' => $this->me->id, 'receiver_id' => $this->target->id, 'status' => 'accepted', 'created_at' => now(), 'updated_at' => now()],
+            ['sender_id' => $requester->id, 'receiver_id' => $this->me->id, 'status' => 'pending', 'created_at' => now(), 'updated_at' => now()],
+        ]);
+        Sanctum::actingAs($this->me);
+
+        $social = $this->getJson('/api/social/state')->assertOk();
+        $this->assertNoEmails($social->json('friends'), 'friends');
+        $this->assertSame($this->target->id, $social->json('friends.0.id'));
+        $this->assertSame($requester->id, $social->json('friend_requests.0.user_id'));
+        $this->assertArrayNotHasKey('email', $social->json('friend_requests.0'));
+    }
+
+    public function test_own_profile_still_returns_email(): void
+    {
+        Sanctum::actingAs($this->me);
+
+        $this->getJson('/api/user')->assertOk()->assertJsonPath('email', $this->me->email);
     }
 }

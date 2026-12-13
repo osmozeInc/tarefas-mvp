@@ -41,7 +41,7 @@ class HouseController extends Controller
         $house = House::create($data);
         $house->members()->attach($request->user()->id, ['role' => HouseRole::OWNER->value]);
 
-        return response()->json($house->load('members'), 201);
+        return response()->json($house->load(House::MEMBERS_PUBLIC), 201);
     }
 
     public function show(Request $request, House $house): JsonResponse
@@ -53,7 +53,7 @@ class HouseController extends Controller
             $house->makeHidden('invite_code');
         }
 
-        return response()->json($house->load('members'));
+        return response()->json($house->load(House::MEMBERS_PUBLIC));
     }
 
     public function update(Request $request, House $house): JsonResponse
@@ -69,7 +69,7 @@ class HouseController extends Controller
 
         $house->update($data);
 
-        return response()->json($house->load('members'));
+        return response()->json($house->load(House::MEMBERS_PUBLIC));
     }
 
     public function destroy(House $house): JsonResponse

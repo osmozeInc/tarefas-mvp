@@ -19,7 +19,7 @@ class AiAssistentController extends Controller
         $user = $request->user();
 
         $houses = $user->houses()
-            ->with(['members:id,name,nickname,email,avatar'])
+            ->with([House::MEMBERS_PUBLIC])
             ->withCount([
                 'members',
                 'tasks as pending_tasks_count' => fn($q) => $q->whereNull('completed_at')->actionable(),
@@ -161,7 +161,7 @@ class AiAssistentController extends Controller
 
             return response()->json([
                 'status' => 'space_updated',
-                'house'  => $house->load('members:id,name,nickname,email,avatar'),
+                'house'  => $house->load(House::MEMBERS_PUBLIC),
             ]);
         }
 
@@ -588,7 +588,7 @@ class AiAssistentController extends Controller
 
         $friendIds = $friendships->map(fn($f) => $f->sender_id === $user->id ? $f->receiver_id : $f->sender_id)->unique()->values();
         $friends = User::whereIn('id', $friendIds)
-            ->get(['id', 'name', 'nickname', 'email', 'avatar', 'bio', 'status_text']);
+            ->get(['id', 'name', 'nickname', 'avatar', 'bio', 'status_text']);
 
         $friendRequests = DB::table('friendships')
             ->join('users', 'users.id', '=', 'friendships.sender_id')
@@ -599,7 +599,6 @@ class AiAssistentController extends Controller
                 'users.id as user_id',
                 'users.name',
                 'users.nickname',
-                'users.email',
                 'users.avatar',
                 'friendships.created_at'
             )

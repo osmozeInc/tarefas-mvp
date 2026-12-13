@@ -26,6 +26,9 @@ class House extends Model
     /** Papéis que podem ser atribuídos automaticamente na entrada (nunca owner). */
     public const JOINABLE_ROLES = [HouseRole::RESIDENT->value, HouseRole::GUEST->value];
 
+    // Colunas de participante que podem ir para outros usuários: e-mail e demais dados pessoais ficam de fora
+    public const MEMBERS_PUBLIC = 'members:id,name,nickname,avatar';
+
     // Sem caracteres ambíguos (0/O, 1/I/L): o código é digitado à mão
     private const INVITE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
