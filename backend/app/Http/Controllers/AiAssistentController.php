@@ -22,7 +22,7 @@ class AiAssistentController extends Controller
             ->with(['members:id,name,nickname,email,avatar'])
             ->withCount([
                 'members',
-                'tasks as pending_tasks_count' => fn($q) => $q->whereNull('completed_at')
+                'tasks as pending_tasks_count' => fn($q) => $q->whereNull('completed_at')->actionable()
             ])
             ->get();
 
@@ -86,6 +86,7 @@ class AiAssistentController extends Controller
             'space_ids.*'        => 'integer',
             'invite_code'        => 'nullable|string|max:20',
             'notify_entry'       => 'nullable|boolean',
+            'client_date'        => 'nullable|date_format:Y-m-d',
         ]);
 
         $user = $request->user();
@@ -372,6 +373,11 @@ class AiAssistentController extends Controller
 
         // CONCLUIR TAREFA (Registra quem clicou em completed_by)
         if ($validated['action'] === 'complete') {
+            // Idempotente: concluir de novo (clique duplo, reenvio) não gera outra ocorrência
+            if ($task->completed_at !== null) {
+                return response()->json(['status' => 'updated', 'task' => $task->fresh()]);
+            }
+
             $task->update([
                 'is_completed'    => true,
                 'completed_at'    => now(),
@@ -381,7 +387,7 @@ class AiAssistentController extends Controller
             ]);
 
             if ($task->type === 'task' && !empty($task->recurrence) && $task->recurrence !== 'none') {
-                $nextDueDate = $this->calculateNextDueDate($task->due_date, $task->recurrence);
+                $nextDueDate = $this->calculateNextDueDate($task->due_date, $task->recurrence, $validated['client_date'] ?? null);
 
                 $resetChecklist = collect($task->checklist ?? [])->map(function ($step) {
                     if (is_array($step)) {
@@ -435,11 +441,25 @@ class AiAssistentController extends Controller
         return response()->json(['status' => 'updated', 'task' => $task->fresh()]);
     }
 
-    private function calculateNextDueDate($currentDueDate, string $recurrence): \Carbon\Carbon
+    /**
+     * Próximo prazo de uma recorrente, sempre em data cheia (00:00).
+     * A base é o prazo atual ou "hoje", o que for maior. "Hoje" é a data local do aparelho
+     * (client_date), aceita só se estiver a no máximo 1 dia da data do servidor (UTC);
+     * concluir às 22h em Brasília não pode pular um dia.
+     */
+    private function calculateNextDueDate($currentDueDate, string $recurrence, ?string $clientDate = null): \Carbon\Carbon
     {
-        $base = $currentDueDate ? \Carbon\Carbon::parse($currentDueDate) : now();
-        if ($base->isPast()) {
-            $base = now();
+        $today = now()->startOfDay();
+        if ($clientDate) {
+            $candidate = \Carbon\Carbon::createFromFormat('Y-m-d', $clientDate)->startOfDay();
+            if (abs($candidate->diffInDays($today)) <= 1) {
+                $today = $candidate;
+            }
+        }
+
+        $base = $currentDueDate ? \Carbon\Carbon::parse($currentDueDate)->startOfDay() : $today->copy();
+        if ($base->lt($today)) {
+            $base = $today->copy();
         }
 
         if ($recurrence === 'daily') return $base->addDay();

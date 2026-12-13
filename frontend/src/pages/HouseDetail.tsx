@@ -23,11 +23,21 @@ import {
   AlertTriangle,
   RefreshCw,
 } from 'lucide-react';
+import { queueTaskChecklistSave, runTaskAction } from '../services/syncQueue';
 import {
-  applyPendingChecklist,
-  queueTaskChecklistSave,
-  flushAllPendingTasks,
-} from '../services/syncQueue';
+  acceptResponse,
+  beginFetch,
+  setOptimisticPatch,
+  settleOptimisticPatch,
+} from '../services/optimistic';
+import { fetchHubState, reconcileTasks } from '../services/hubState';
+import {
+  buildStatusPatch,
+  isActionableTask,
+  isTaskOverdue,
+  todayDateString,
+  type TaskStatusAction,
+} from '../utils/tasks';
 import api from '../services/api';
 import { cache } from '../services/cache';
 import { useAuth } from '../contexts/AuthContext';
@@ -38,18 +48,7 @@ import { MemberProfileModal } from '../components/MemberProfileModal';
 import { SpeedDial } from '../components/SpeedDial';
 import { SpaceIcon, SPACE_ICON_OPTIONS, normalizeIconKey } from '../components/SpaceIcon';
 
-function getTodayDateString(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
-function isTaskOverdue(task: any): boolean {
-  if (!task?.due_date || task.completed_at) return false;
-  return String(task.due_date).substring(0, 10) < getTodayDateString();
-}
+const EDITABLE_FIELDS = ['title', 'description', 'priority', 'recurrence', 'due_date', 'checklist', 'is_numbered', 'house_id', 'type'];
 
 export const HouseDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -118,43 +117,35 @@ export const HouseDetail: React.FC = () => {
     );
   };
 
+  // Respostas de um espaço anterior (troca rápida de rota) não podem sobrescrever o atual
+  const currentIdRef = useRef(id);
+  useEffect(() => {
+    currentIdRef.current = id;
+  }, [id]);
+
   const loadData = async (showIndicator = false) => {
+    const requestedId = id;
     if (showIndicator) setSyncing(true);
     try {
+      const seq = beginFetch();
       const [houseRes, tasksRes] = await Promise.all([
-        api.get(`/houses/${id}`),
-        api.get(`/houses/${id}/tasks`),
+        api.get(`/houses/${requestedId}`),
+        api.get(`/houses/${requestedId}/tasks`),
       ]);
 
-      const mergedTasks = Array.isArray(tasksRes.data)
-        ? tasksRes.data.map(applyPendingChecklist)
-        : tasksRes.data;
+      // Resposta atrasada: uma leitura mais nova deste espaço já foi aplicada
+      if (!acceptResponse(`house_${requestedId}`, seq)) return;
 
-      cache.set(`house_${id}`, houseRes.data);
-      cache.set(`tasks_${id}`, mergedTasks);
+      const mergedTasks = reconcileTasks(tasksRes.data, seq);
+      cache.set(`house_${requestedId}`, houseRes.data);
+      cache.set(`tasks_${requestedId}`, mergedTasks);
 
+      if (currentIdRef.current !== requestedId) return;
       syncHouseForm(houseRes.data);
       setTasks(mergedTasks);
 
-      api
-        .get('/hub/state')
-        .then((res) => {
-          const raw = res.data;
-          const patchArr = (arr: any) =>
-            Array.isArray(arr) ? arr.map(applyPendingChecklist) : arr;
-          const mergedState = {
-            ...raw,
-            all_tasks: patchArr(raw.all_tasks),
-            in_progress: patchArr(raw.in_progress),
-            priorities: patchArr(raw.priorities),
-            pending_tasks: patchArr(raw.pending_tasks),
-            lists: patchArr(raw.lists),
-            notes: patchArr(raw.notes),
-          };
-          cache.set('meu_dia', mergedState);
-          if (mergedState?.spaces) cache.set('houses_list', mergedState.spaces);
-        })
-        .catch(() => {});
+      // Mantém o cache do Meu Painel e da lista de espaços atualizado em segundo plano
+      fetchHubState().catch(() => {});
     } catch (err: any) {
       if (
         err?.code === 'ERR_CANCELED' ||
@@ -236,118 +227,91 @@ export const HouseDetail: React.FC = () => {
     setModalOpen(true);
   };
 
-  const syncMeuDiaCache = (taskId: number, patch: Record<string, any>, removeFromPending = false) => {
+  // O Meu Painel deriva tudo de all_tasks: basta atualizar a tarefa lá
+  const syncMeuDiaCache = (taskId: number, patch: Record<string, any>) => {
     const cached = cache.get<any>('meu_dia', null);
     if (!cached) return;
-
-    const patchArr = (arr: any[] = []) =>
-      arr.map((t: any) => (t.id === taskId ? { ...t, ...patch } : t));
-    const filterOrPatch = (arr: any[] = []) =>
-      removeFromPending
-        ? arr.filter((t: any) => t.id !== taskId)
-        : patchArr(arr);
-
     cache.set('meu_dia', {
       ...cached,
-      all_tasks: patchArr(cached.all_tasks),
-      in_progress:
-        patch.in_progress_by === null || removeFromPending
-          ? (cached.in_progress || []).filter((t: any) => t.id !== taskId)
-          : patchArr(cached.in_progress),
-      priorities: filterOrPatch(cached.priorities),
-      pending_tasks: filterOrPatch(cached.pending_tasks),
-      lists: patchArr(cached.lists),
-      notes: patchArr(cached.notes),
+      all_tasks: (cached.all_tasks || []).map((t: any) => (t.id === taskId ? { ...t, ...patch } : t)),
     });
   };
 
-  const handleSaveItem = async (payload: any) => {
-    const { _debounce, ...cleanPayload } = payload;
-
-    if (cleanPayload.action === 'update' && cleanPayload.task_id) {
-      const patch: Record<string, any> = {};
-      ['title', 'description', 'priority', 'recurrence', 'due_date', 'checklist', 'is_numbered', 'house_id', 'type'].forEach(
-        (key) => {
-          if (cleanPayload[key] !== undefined) patch[key] = cleanPayload[key];
-        }
-      );
-
-      setActiveItem((prev: any) =>
-        prev && prev.id === cleanPayload.task_id ? { ...prev, ...patch } : prev
-      );
-      setTasks((prev) => {
-        const next = prev.map((t) => (t.id === cleanPayload.task_id ? { ...t, ...patch } : t));
-        cache.set(`tasks_${id}`, next);
-        return next;
-      });
-      syncMeuDiaCache(cleanPayload.task_id, patch);
-    }
-
-    if (_debounce && cleanPayload.task_id) {
-      queueTaskChecklistSave(cleanPayload.task_id, cleanPayload, () => loadData(false));
-      return;
-    }
-
-    flushAllPendingTasks();
-    await api.post('/hub/action', cleanPayload);
-    loadData(false);
-  };
-
-  const handleDeleteItem = async (taskId: number) => {
-    await api.post('/hub/action', { action: 'delete', task_id: taskId });
-    setModalOpen(false);
-    setActiveItem(null);
-    await loadData(true);
-  };
-
-  const handleTaskAction = async (action: string, taskId: number, note?: string) => {
-    if (!canInteract) return;
-    setCompletingTask(null);
-    setCompletionNote('');
-
-    const nowIso = new Date().toISOString();
-    let patch: Record<string, any> = {};
-    if (action === 'complete') {
-      patch = {
-        is_completed: true,
-        completed_at: nowIso,
-        completed_by: user?.id ?? null,
-        completer: user ? { id: user.id, name: user.name, nickname: user.nickname } : undefined,
-        in_progress_by: null,
-        completion_note: note || null,
-      };
-    } else if (action === 'uncomplete') {
-      patch = {
-        is_completed: false,
-        completed_at: null,
-        completed_by: null,
-        completer: null,
-        completion_note: null,
-      };
-    } else if (action === 'start_progress') {
-      patch = { in_progress_by: user?.id ?? 1 };
-    } else if (action === 'stop_progress') {
-      patch = { in_progress_by: null };
-    }
-
+  const patchTaskLocally = (taskId: number, patch: Record<string, any>) => {
     setTasks((prev) => {
       const next = prev.map((t) => (t.id === taskId ? { ...t, ...patch } : t));
       cache.set(`tasks_${id}`, next);
       return next;
     });
-    syncMeuDiaCache(taskId, patch, action === 'complete');
+    syncMeuDiaCache(taskId, patch);
+  };
+
+  const handleSaveItem = async (payload: any) => {
+    const { _debounce, ...cleanPayload } = payload;
+    const taskId: number | undefined = cleanPayload.task_id;
+
+    if (cleanPayload.action === 'update' && taskId) {
+      const patch: Record<string, any> = {};
+      EDITABLE_FIELDS.forEach((key) => {
+        if (cleanPayload[key] !== undefined) patch[key] = cleanPayload[key];
+      });
+
+      setActiveItem((prev: any) => (prev && prev.id === taskId ? { ...prev, ...patch } : prev));
+      // Checklist com debounce é protegido pela própria fila (applyPendingChecklist)
+      if (!_debounce) setOptimisticPatch(taskId, patch);
+      patchTaskLocally(taskId, patch);
+    }
+
+    if (_debounce && taskId) {
+      queueTaskChecklistSave(taskId, cleanPayload, () => loadData(false));
+      return;
+    }
+
+    if (!taskId) {
+      await api.post('/hub/action', cleanPayload);
+      loadData(false);
+      return;
+    }
 
     try {
-      await api.post('/hub/action', {
+      await runTaskAction(taskId, cleanPayload);
+    } finally {
+      if (cleanPayload.action === 'update') settleOptimisticPatch(taskId);
+      loadData(false);
+    }
+  };
+
+  const handleDeleteItem = async (taskId: number) => {
+    await runTaskAction(taskId, { action: 'delete', task_id: taskId });
+    setModalOpen(false);
+    setActiveItem(null);
+    await loadData(true);
+  };
+
+  const handleTaskAction = async (action: TaskStatusAction, taskId: number, note?: string) => {
+    if (!canInteract) return;
+    setCompletingTask(null);
+    setCompletionNote('');
+
+    // 1. Otimista: a UI muda já, e leituras atrasadas não desfazem a mudança
+    const patch = buildStatusPatch(action, user, note);
+    setOptimisticPatch(taskId, patch);
+    patchTaskLocally(taskId, patch);
+
+    // 2. Envia pela fila da tarefa; ao terminar, uma leitura nova traz o estado real
+    try {
+      await runTaskAction(taskId, {
         action,
         task_id: taskId,
         completion_note: note || undefined,
+        client_date: action === 'complete' ? todayDateString() : undefined,
       });
-      await loadData(false);
     } catch (err) {
       console.error('Erro ao executar ação na tarefa', err);
-      await loadData(false);
+    } finally {
+      settleOptimisticPatch(taskId);
     }
+    await loadData(false);
   };
 
   const handleSendMessage = async (e: React.FormEvent) => {
@@ -427,7 +391,7 @@ export const HouseDetail: React.FC = () => {
 
   // Filtragem e Ordenação Estrita: 1º Tarefas (por urgência) -> 2º Listas -> 3º Notas
   const { sortedTasksOnly, sortedListsOnly, sortedNotesOnly, totalFiltered } = useMemo(() => {
-    const todayStr = getTodayDateString();
+    const todayStr = todayDateString();
 
     const filtered = tasks.filter((t) => {
       const normalizedType = t.type === 'list' ? 'list' : t.type === 'note' ? 'note' : 'task';
@@ -564,7 +528,7 @@ export const HouseDetail: React.FC = () => {
                 }`}
               >
                 {t === 'tasks'
-                  ? `Itens (${tasks.filter((i) => !i.completed_at).length})`
+                  ? `Itens (${tasks.filter((i) => !i.completed_at && isActionableTask(i)).length})`
                   : t === 'chat'
                   ? 'Chat'
                   : 'Dashboard'}

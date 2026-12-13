@@ -18,7 +18,7 @@ class HouseController extends Controller
             ->houses()
             ->withCount([
                 'members',
-                'tasks as pending_tasks_count' => fn ($q) => $q->whereNull('completed_at'),
+                'tasks as pending_tasks_count' => fn ($q) => $q->whereNull('completed_at')->actionable(),
             ])
             ->get();
 
@@ -133,6 +133,7 @@ class HouseController extends Controller
         $ranking = $house->members()
             ->withCount([
                 'assignedTasks as completed_week_count' => fn ($q) => $q
+                    ->actionable()
                     ->where('house_id', $house->id)
                     ->whereBetween('completed_at', [$startOfWeek, $endOfWeek]),
             ])
@@ -140,10 +141,11 @@ class HouseController extends Controller
             ->get(['users.id', 'users.name']);
 
         return response()->json([
-            'pending_total' => $house->tasks()->whereNull('completed_at')->count(),
-            'completed_this_week' => $house->tasks()->whereBetween('completed_at', [$startOfWeek, $endOfWeek])->count(),
-            'due_this_week' => $house->tasks()->whereNull('completed_at')->whereBetween('due_date', [$startOfWeek, $endOfWeek])->count(),
-            'high_priority_pending' => $house->tasks()->whereNull('completed_at')->where('priority', 'high')->count(),
+            // Listas e notas não são pendências: todos os contadores usam só tarefas
+            'pending_total' => $house->tasks()->actionable()->whereNull('completed_at')->count(),
+            'completed_this_week' => $house->tasks()->actionable()->whereBetween('completed_at', [$startOfWeek, $endOfWeek])->count(),
+            'due_this_week' => $house->tasks()->actionable()->whereNull('completed_at')->whereBetween('due_date', [$startOfWeek, $endOfWeek])->count(),
+            'high_priority_pending' => $house->tasks()->actionable()->whereNull('completed_at')->where('priority', 'high')->count(),
             'ranking' => $ranking,
         ]);
     }

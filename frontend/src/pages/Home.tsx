@@ -7,6 +7,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { cache } from '../services/cache';
 import api from '../services/api';
+import { fetchHubState } from '../services/hubState';
 
 interface House {
   id: number;
@@ -55,11 +56,9 @@ export const Home: React.FC = () => {
 
   const loadHouses = async () => {
     try {
-      const { data } = await api.get('/hub/state');
-      if (data?.spaces) {
+      const { data, accepted } = await fetchHubState();
+      if (accepted && data?.spaces) {
         setHouses(data.spaces);
-        cache.set('houses_list', data.spaces);
-        cache.set('meu_dia', data);
       }
     } finally {
       setLoading(false);

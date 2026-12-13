@@ -1,0 +1,28 @@
+import api from './api';
+import { cache } from './cache';
+import { applyPendingChecklist } from './syncQueue';
+import { acceptResponse, applyOptimistic, beginFetch } from './optimistic';
+
+/** Reaplica ações otimistas e checklist pendente sobre tarefas vindas do servidor. */
+export function reconcileTasks<T extends Record<string, any>>(tasks: T[] | unknown, seq: number): T[] {
+  if (!Array.isArray(tasks)) return [];
+  return tasks.map((task) => applyPendingChecklist(applyOptimistic(task, seq)));
+}
+
+/**
+ * Lê o estado agregado do Hub e atualiza os caches `meu_dia` e `houses_list`.
+ * `accepted` é false quando uma leitura mais recente já foi aplicada (resposta atrasada).
+ * As telas derivam tudo de `all_tasks`; os arrays legados do backend são ignorados.
+ */
+export async function fetchHubState(): Promise<{ data: any; accepted: boolean }> {
+  const seq = beginFetch();
+  const { data: raw } = await api.get('/hub/state');
+  const data = { ...raw, all_tasks: reconcileTasks(raw?.all_tasks, seq) };
+
+  const accepted = acceptResponse('hub_state', seq);
+  if (accepted) {
+    cache.set('meu_dia', data);
+    if (Array.isArray(data.spaces)) cache.set('houses_list', data.spaces);
+  }
+  return { data, accepted };
+}

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -46,6 +47,14 @@ class Task extends Model
             'completed_at' => 'datetime',
             'notify_at'    => 'datetime',
         ];
+    }
+
+    /**
+     * Tarefas "de ação": as que contam como pendência. Listas e notas ficam de fora.
+     */
+    public function scopeActionable(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $q) => $q->whereNull('type')->orWhereNotIn('type', ['list', 'note']));
     }
 
     public function house(): BelongsTo
