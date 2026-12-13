@@ -274,9 +274,12 @@ export const Home: React.FC = () => {
                   if (wasDraggingRef.current) return;
                   navigate(`/houses/${house.id}`);
                 }}
-                className={`cursor-pointer rounded-2xl border bg-white p-4 transition-all ${
+                className={`relative cursor-pointer rounded-2xl border bg-white p-4 transition-[transform,opacity,box-shadow] duration-150 ${
                   isDragging
-                    ? 'z-20 scale-[1.02] border-indigo-500 shadow-xl ring-2 ring-indigo-500/20'
+                    ? 'z-10 scale-[1.03] border-indigo-500 shadow-xl ring-2 ring-indigo-500/30 will-change-transform'
+                    : draggingId !== null
+                    ? // Enquanto outro card é arrastado, os demais recuam (só transform/opacity)
+                      'scale-[0.97] border-slate-200/80 opacity-60'
                     : 'border-slate-200/80 shadow-sm active:scale-[0.99]'
                 }`}
               >
