@@ -1010,17 +1010,6 @@ export const HouseDetail: React.FC = () => {
                   )}
                 </button>
               </div>
-              {isOwner && (
-                <button
-                  type="button"
-                  onClick={handleRegenerateCode}
-                  disabled={regeneratingCode}
-                  className="mt-3 flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 hover:text-indigo-600 disabled:opacity-60"
-                >
-                  <RefreshCw className={`h-3 w-3 ${regeneratingCode ? 'animate-spin' : ''}`} />
-                  Gerar novo código
-                </button>
-              )}
             </div>
           )}
 
@@ -1233,6 +1222,30 @@ export const HouseDetail: React.FC = () => {
                   </div>
 
                   <DefaultRoleSelector value={houseDefaultRole} onChange={setHouseDefaultRole} />
+
+                  {/* CÓDIGO DE CONVITE: a troca vale na hora, independente do Salvar */}
+                  <div>
+                    <label className="mb-1.5 block text-[11px] font-medium text-slate-500">
+                      Código de convite
+                    </label>
+                    <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
+                      <span className="font-mono text-xs font-bold text-slate-800">
+                        #{house.invite_code}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleRegenerateCode}
+                        disabled={regeneratingCode}
+                        className="flex items-center gap-1.5 rounded-lg bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 shadow-2xs hover:text-indigo-600 disabled:opacity-60"
+                      >
+                        <RefreshCw className={`h-3 w-3 ${regeneratingCode ? 'animate-spin' : ''}`} />
+                        Gerar novo
+                      </button>
+                    </div>
+                    <p className="mt-1 text-[10px] text-slate-400">
+                      O código atual deixa de funcionar imediatamente.
+                    </p>
+                  </div>
 
                   {/* ADICIONAR AMIGOS AO ESPAÇO */}
                   <div className="space-y-2 border-t border-slate-100 pt-3">
