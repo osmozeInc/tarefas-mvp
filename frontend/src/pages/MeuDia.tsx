@@ -7,14 +7,7 @@ import {
   CheckCircle2,
   ListTodo,
   RefreshCw,
-  Calendar,
-  Receipt,
-  Mail,
-  Volume2,
-  Sparkles,
   ListChecks,
-  ChevronDown,
-  ChevronUp,
   Zap,
 } from 'lucide-react';
 import {
@@ -38,10 +31,9 @@ function isTaskOverdue(task: any): boolean {
 }
 
 export const MeuDia: React.FC = () => {
-  const { user, isJarvisOwner } = useAuth();
-  const [jarvisState, setJarvisState] = useState<any>(() => cache.get('meu_dia', null));
+  const { user } = useAuth();
+  const [panelState, setPanelState] = useState<any>(() => cache.get('meu_dia', null));
   const [syncing, setSyncing] = useState(false);
-  const [briefingExpanded, setBriefingExpanded] = useState(false);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [activeItem, setActiveItem] = useState<any | null>(null);
@@ -53,20 +45,10 @@ export const MeuDia: React.FC = () => {
 
   const navigate = useNavigate();
 
-  const speakText = (text: string) => {
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = 'pt-BR';
-      utterance.rate = 1.1;
-      window.speechSynthesis.speak(utterance);
-    }
-  };
-
   const loadState = async (showIndicator = true) => {
     if (showIndicator) setSyncing(true);
     try {
-      const response = await api.get('/jarvis/state');
+      const response = await api.get('/hub/state');
       const raw = response.data;
       const patchArr = (arr: any) =>
         Array.isArray(arr) ? arr.map(applyPendingChecklist) : arr;
@@ -81,7 +63,7 @@ export const MeuDia: React.FC = () => {
         notes: patchArr(raw.notes),
       };
 
-      setJarvisState(data);
+      setPanelState(data);
       cache.set('meu_dia', data);
     } catch (err: any) {
       if (
@@ -104,9 +86,9 @@ export const MeuDia: React.FC = () => {
   // Ordenação unificada: 1º Em Foco -> 2º Prioridade -> 3º Prazo -> 4º Menos membros -> 5º Nome
   const sortedTasksByPriority = useMemo(() => {
     const rawTasks = [
-      ...(jarvisState?.in_progress || []),
-      ...(jarvisState?.priorities || []),
-      ...(jarvisState?.pending_tasks || []),
+      ...(panelState?.in_progress || []),
+      ...(panelState?.priorities || []),
+      ...(panelState?.pending_tasks || []),
     ];
 
     const uniqueMap = new Map();
@@ -142,14 +124,14 @@ export const MeuDia: React.FC = () => {
 
       return String(a.title || '').localeCompare(String(b.title || ''), 'pt-BR');
     });
-  }, [jarvisState]);
+  }, [panelState]);
 
   const listsAndNotes = useMemo(() => {
     return [
-      ...(jarvisState?.lists || []),
-      ...(jarvisState?.notes || []),
+      ...(panelState?.lists || []),
+      ...(panelState?.notes || []),
     ];
-  }, [jarvisState]);
+  }, [panelState]);
 
   const syncSpaceTasksCache = (houseId: number | undefined, updater: (list: any[]) => any[]) => {
     if (!houseId) return;
@@ -164,16 +146,16 @@ export const MeuDia: React.FC = () => {
     setCompletionNote('');
 
     const allKnown = [
-      ...(jarvisState?.all_tasks || []),
-      ...(jarvisState?.in_progress || []),
-      ...(jarvisState?.priorities || []),
-      ...(jarvisState?.pending_tasks || []),
+      ...(panelState?.all_tasks || []),
+      ...(panelState?.in_progress || []),
+      ...(panelState?.priorities || []),
+      ...(panelState?.pending_tasks || []),
     ];
     const targetTask = allKnown.find((t: any) => t.id === taskId);
     const houseId = targetTask?.house_id;
 
     // 1. Atualização otimista imediata na UI e nos caches (Meu Painel + Espaço)
-    if (jarvisState) {
+    if (panelState) {
       const nowIso = new Date().toISOString();
       const applyToTask = (t: any) => {
         if (t.id !== taskId) return t;
@@ -196,14 +178,14 @@ export const MeuDia: React.FC = () => {
         return t;
       };
 
-      const nextAllTasks = (jarvisState.all_tasks || []).map(applyToTask);
+      const nextAllTasks = (panelState.all_tasks || []).map(applyToTask);
       const nextInProgress =
         action === 'start_progress' && targetTask
           ? [
-              ...(jarvisState.in_progress || []).filter((t: any) => t.id !== taskId),
+              ...(panelState.in_progress || []).filter((t: any) => t.id !== taskId),
               applyToTask(targetTask),
             ]
-          : (jarvisState.in_progress || []).filter((t: any) => t.id !== taskId);
+          : (panelState.in_progress || []).filter((t: any) => t.id !== taskId);
 
       const filterOrUpdate = (arr: any[] = []) =>
         action === 'complete'
@@ -211,21 +193,21 @@ export const MeuDia: React.FC = () => {
           : arr.map(applyToTask);
 
       const nextState = {
-        ...jarvisState,
+        ...panelState,
         all_tasks: nextAllTasks,
         in_progress: nextInProgress,
-        priorities: filterOrUpdate(jarvisState.priorities),
-        pending_tasks: filterOrUpdate(jarvisState.pending_tasks),
+        priorities: filterOrUpdate(panelState.priorities),
+        pending_tasks: filterOrUpdate(panelState.pending_tasks),
       };
 
-      setJarvisState(nextState);
+      setPanelState(nextState);
       cache.set('meu_dia', nextState);
       syncSpaceTasksCache(houseId, (list) => list.map(applyToTask));
     }
 
     // 2. Sincroniza com o banco (se falhar, loadState restaura o estado real)
     try {
-      await api.post('/jarvis/action', {
+      await api.post('/hub/action', {
         action,
         task_id: taskId,
         completion_note: note || undefined,
@@ -252,7 +234,7 @@ export const MeuDia: React.FC = () => {
         prev && prev.id === cleanPayload.task_id ? { ...prev, ...patch } : prev
       );
 
-      setJarvisState((prev: any) => {
+      setPanelState((prev: any) => {
         if (!prev) return prev;
         const patchList = (arr: any[] = []) =>
           arr.map((t: any) => (t.id === cleanPayload.task_id ? { ...t, ...patch } : t));
@@ -279,12 +261,12 @@ export const MeuDia: React.FC = () => {
     }
 
     flushAllPendingTasks();
-    await api.post('/jarvis/action', cleanPayload);
+    await api.post('/hub/action', cleanPayload);
     loadState(false);
   };
 
   const handleDeleteItem = async (taskId: number) => {
-    await api.post('/jarvis/action', { action: 'delete', task_id: taskId });
+    await api.post('/hub/action', { action: 'delete', task_id: taskId });
     setModalOpen(false);
     setActiveItem(null);
     await loadState(false);
@@ -300,18 +282,9 @@ export const MeuDia: React.FC = () => {
     setModalOpen(true);
   };
 
-  if (!jarvisState) {
+  if (!panelState) {
     return <MeuPainelSkeleton />;
   }
-
-  const briefing = jarvisState.briefing;
-  const hasBriefingData =
-    isJarvisOwner &&
-    briefing &&
-    (briefing.spoken_summary ||
-      briefing.calendar_events?.length > 0 ||
-      briefing.pending_bills?.length > 0 ||
-      briefing.emails_summary?.length > 0);
 
   return (
     <div className="mx-auto max-w-md space-y-5 p-4 pb-28">
@@ -331,26 +304,12 @@ export const MeuDia: React.FC = () => {
             {new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}
           </p>
         </div>
-
-        {isJarvisOwner && (
-          <button
-            type="button"
-            onClick={() =>
-              briefing?.spoken_summary
-                ? speakText(briefing.spoken_summary)
-                : alert('Jarvis: Aguardando configuração final do assistente.')
-            }
-            className="flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white shadow-sm active:scale-95"
-          >
-            <Sparkles className="h-4 w-4 text-indigo-400" /> Jarvis
-          </button>
-        )}
       </header>
 
       {/* ATALHOS DOS ESPAÇOS */}
-      {jarvisState?.spaces?.length > 0 && (
+      {panelState?.spaces?.length > 0 && (
         <div className="flex gap-2 overflow-x-auto pb-1">
-          {jarvisState.spaces.map((space: any) => (
+          {panelState.spaces.map((space: any) => (
             <button
               key={space.id}
               onClick={() => navigate(`/houses/${space.id}`)}
@@ -361,115 +320,6 @@ export const MeuDia: React.FC = () => {
             </button>
           ))}
         </div>
-      )}
-
-      {/* BRIEFING MATINAL DO JARVIS */}
-      {isJarvisOwner && (
-        <section className="overflow-hidden rounded-2xl bg-gradient-to-br from-slate-900 to-indigo-950 text-white shadow-md">
-          <div
-            onClick={() => setBriefingExpanded(!briefingExpanded)}
-            className="flex cursor-pointer items-center justify-between p-4 select-none"
-          >
-            <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-indigo-400" />
-              <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-indigo-200">
-                  Briefing do Jarvis
-                </p>
-                {!briefingExpanded && (
-                  <p className="text-[11px] text-slate-400">
-                    {hasBriefingData
-                      ? 'Toque para expandir agenda, faturas e resumo'
-                      : 'Nenhum resumo sincronizado hoje • Toque para ver'}
-                  </p>
-                )}
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2">
-              {briefing?.spoken_summary && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    speakText(briefing.spoken_summary);
-                  }}
-                  className="flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-medium text-indigo-100 hover:bg-white/20"
-                >
-                  <Volume2 className="h-3.5 w-3.5" /> Ouvir
-                </button>
-              )}
-              {briefingExpanded ? (
-                <ChevronUp className="h-4 w-4 text-slate-300" />
-              ) : (
-                <ChevronDown className="h-4 w-4 text-slate-300" />
-              )}
-            </div>
-          </div>
-
-          {briefingExpanded && (
-            <div className="space-y-3 border-t border-white/10 px-4 pb-4 pt-3">
-              {!hasBriefingData ? (
-                <p className="text-xs text-slate-400">
-                  O Jarvis ainda não enviou o briefing matinal de hoje para a sua conta.
-                </p>
-              ) : (
-                <>
-                  {briefing.spoken_summary && (
-                    <p className="text-xs leading-relaxed text-slate-200">
-                      {briefing.spoken_summary}
-                    </p>
-                  )}
-
-                  {briefing.calendar_events?.length > 0 && (
-                    <div className="space-y-1.5 border-t border-white/10 pt-2.5">
-                      <p className="flex items-center gap-1.5 text-[11px] font-semibold text-indigo-300">
-                        <Calendar className="h-3.5 w-3.5" /> Agenda de Hoje
-                      </p>
-                      {briefing.calendar_events.map((ev: any, idx: number) => (
-                        <div key={idx} className="flex items-center justify-between text-xs text-slate-100">
-                          <span>• {typeof ev === 'string' ? ev : ev.title}</span>
-                          {ev.time && (
-                            <span className="font-mono text-[11px] text-indigo-200">{ev.time}</span>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  {briefing.pending_bills?.length > 0 && (
-                    <div className="space-y-1.5 border-t border-white/10 pt-2.5">
-                      <p className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-300">
-                        <Receipt className="h-3.5 w-3.5" /> Faturas & Boletos
-                      </p>
-                      {briefing.pending_bills.map((bill: any, idx: number) => (
-                        <div key={idx} className="flex items-center justify-between text-xs text-amber-100">
-                          <span>• {typeof bill === 'string' ? bill : bill.title}</span>
-                          {bill.amount && (
-                            <span className="font-semibold text-amber-300">{bill.amount}</span>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  {briefing.emails_summary?.length > 0 && (
-                    <div className="space-y-1.5 border-t border-white/10 pt-2.5">
-                      <p className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-300">
-                        <Mail className="h-3.5 w-3.5" /> Destaques do Gmail
-                      </p>
-                      {briefing.emails_summary.map((mail: any, idx: number) => (
-                        <p key={idx} className="truncate text-xs text-slate-200">
-                          • {typeof mail === 'string' ? mail : mail.subject}
-                        </p>
-                      ))}
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
-          )}
-        </section>
       )}
 
       {/* TAREFAS POR PRIORIDADE */}
@@ -593,16 +443,14 @@ export const MeuDia: React.FC = () => {
         </section>
       )}
 
-      {!hasBriefingData &&
-        sortedTasksByPriority.length === 0 &&
-        listsAndNotes.length === 0 && (
-          <div className="rounded-2xl border border-dashed border-slate-200 bg-white/60 p-8 text-center">
-            <p className="text-sm font-semibold text-slate-700">Tudo limpo no seu painel!</p>
-            <p className="mt-1 text-xs text-slate-400">
-              Toque no botão + abaixo para criar tarefas, listas ou notas.
-            </p>
-          </div>
-        )}
+      {sortedTasksByPriority.length === 0 && listsAndNotes.length === 0 && (
+        <div className="rounded-2xl border border-dashed border-slate-200 bg-white/60 p-8 text-center">
+          <p className="text-sm font-semibold text-slate-700">Tudo limpo no seu painel!</p>
+          <p className="mt-1 text-xs text-slate-400">
+            Toque no botão + abaixo para criar tarefas, listas ou notas.
+          </p>
+        </div>
+      )}
 
       <button
         type="button"
@@ -622,7 +470,7 @@ export const MeuDia: React.FC = () => {
         onSave={handleSaveItem}
         onDelete={handleDeleteItem}
         initialItem={activeItem}
-        spaces={jarvisState?.spaces || []}
+        spaces={panelState?.spaces || []}
       />
 
       {completingTask && (

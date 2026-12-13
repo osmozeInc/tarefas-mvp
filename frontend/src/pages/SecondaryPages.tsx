@@ -245,7 +245,7 @@ export const NotificationsPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={async () => {
-                        await api.post('/jarvis/action', { action: 'uncomplete', task_id: t.id });
+                        await api.post('/hub/action', { action: 'uncomplete', task_id: t.id });
                         loadHistory();
                       }}
                       className="rounded-lg bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-700 hover:bg-amber-100"

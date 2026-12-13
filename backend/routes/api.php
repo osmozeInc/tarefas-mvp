@@ -7,9 +7,6 @@ use App\Http\Controllers\TaskController;
 use App\Http\Controllers\AiAssistentController;
 use Illuminate\Support\Facades\Route;
 
-// Webhook externo do Google Apps Script (protegido por Header Secret)
-Route::post('/jarvis/webhook-google', [AiAssistentController::class, 'webhookGoogle']);
-
 // Rotas Públicas (Fora do Sanctum)
 Route::post('/register', [AiAssistentController::class, 'registerUser']);
 Route::post('/login', [AuthController::class, 'login']);
@@ -17,10 +14,13 @@ Route::get('/vapid-public-key', fn () => response()->json(['key' => config('webp
 
 // Rotas Protegidas (Sanctum)
 Route::middleware('auth:sanctum')->group(function () {
-    // Jarvis Hub & Ações Unificadas
+    // Hub: estado agregado e ações unificadas
+    Route::get('/hub/state', [AiAssistentController::class, 'state']);
+    Route::post('/hub/action', [AiAssistentController::class, 'action']);
+
+    // Legado: mantidas para clientes PWA com JS antigo em cache. Remover quando não houver mais tráfego.
     Route::get('/jarvis/state', [AiAssistentController::class, 'state']);
     Route::post('/jarvis/action', [AiAssistentController::class, 'action']);
-    Route::post('/jarvis/voice', [AiAssistentController::class, 'voice']);
 
     // Social, Amigos e Convites
     Route::get('/social/state', [AiAssistentController::class, 'socialState']);

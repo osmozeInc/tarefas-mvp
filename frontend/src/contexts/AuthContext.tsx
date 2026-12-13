@@ -32,7 +32,6 @@ export function applyThemeColor(color?: string | null) {
 interface AuthContextData {
   user: User | null;
   setUser: React.Dispatch<React.SetStateAction<User | null>>;
-  isJarvisOwner: boolean;
   loading: boolean;
   login: (token: string, userData: User) => void;
   logout: () => Promise<void>;
@@ -51,10 +50,6 @@ function urlBase64ToUint8Array(base64String: string) {
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
-
-  const isJarvisOwner = Boolean(
-    user && (user.id === 1 || user.email === 'caio@jarvis.local')
-  );
 
   const subscribeToPush = async () => {
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
@@ -120,7 +115,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   return (
     <AuthContext.Provider
-      value={{ user, setUser, isJarvisOwner, loading, login, logout, subscribeToPush }}
+      value={{ user, setUser, loading, login, logout, subscribeToPush }}
     >
       {children}
     </AuthContext.Provider>

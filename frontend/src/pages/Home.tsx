@@ -55,7 +55,7 @@ export const Home: React.FC = () => {
 
   const loadHouses = async () => {
     try {
-      const { data } = await api.get('/jarvis/state');
+      const { data } = await api.get('/hub/state');
       if (data?.spaces) {
         setHouses(data.spaces);
         cache.set('houses_list', data.spaces);
@@ -124,7 +124,7 @@ export const Home: React.FC = () => {
         }
 
         try {
-          await api.post('/jarvis/action', {
+          await api.post('/hub/action', {
             action: 'reorder_spaces',
             space_ids: ordered.map((h) => h.id),
           });
@@ -207,7 +207,7 @@ export const Home: React.FC = () => {
 
     try {
       if (modalTab === 'create') {
-        await api.post('/jarvis/action', {
+        await api.post('/hub/action', {
           action: 'create_space',
           name: name.trim(),
           description: description.trim() || null,
@@ -215,7 +215,7 @@ export const Home: React.FC = () => {
           member_ids: selectedMemberIds,
         });
       } else {
-        await api.post('/jarvis/action', {
+        await api.post('/hub/action', {
           action: 'join_space',
           invite_code: inviteCode.trim(),
           notify_entry: notifyEntry,
@@ -300,7 +300,11 @@ export const Home: React.FC = () => {
                     </div>
                   </div>
                   <span className="shrink-0 rounded-full bg-indigo-50 px-2.5 py-1 text-[10px] font-semibold uppercase text-indigo-600">
-                    {house.pivot?.role === 'owner' ? 'Admin' : 'Membro'}
+                    {house.pivot?.role === 'owner'
+                      ? 'Admin'
+                      : house.pivot?.role === 'guest'
+                      ? 'Visitante'
+                      : 'Participante'}
                   </span>
                 </div>
 

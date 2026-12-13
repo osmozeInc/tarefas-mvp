@@ -63,7 +63,7 @@ class HouseController extends Controller
         Gate::authorize('manage', $house);
         $house->delete();
 
-        return response()->json(['message' => 'Residência excluída.']);
+        return response()->json(['message' => 'Espaço excluído.']);
     }
 
     public function joinByCode(Request $request): JsonResponse
@@ -87,13 +87,13 @@ class HouseController extends Controller
 
         if ($house->getUserRole($request->user()) === HouseRole::OWNER) {
             return response()->json([
-                'message' => 'Transfira a propriedade para outro morador ou exclua a residência.',
+                'message' => 'Transfira a propriedade para outro participante ou exclua o espaço.',
             ], 422);
         }
 
         $house->members()->detach($request->user()->id);
 
-        return response()->json(['message' => 'Você saiu da residência.']);
+        return response()->json(['message' => 'Você saiu do espaço.']);
     }
 
     public function updateMemberRole(Request $request, House $house, User $member): JsonResponse
@@ -119,7 +119,7 @@ class HouseController extends Controller
 
         $house->members()->detach($member->id);
 
-        return response()->json(['message' => 'Membro removido da residência.']);
+        return response()->json(['message' => 'Participante removido do espaço.']);
     }
 
     public function dashboard(House $house): JsonResponse

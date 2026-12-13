@@ -42,7 +42,7 @@ interface ProfileData {
 
 const ROLE_LABELS: Record<string, string> = {
   owner: 'Admin',
-  resident: 'Membro',
+  resident: 'Participante',
   guest: 'Visitante',
 };
 
@@ -243,7 +243,7 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({
               </span>
               {!editingRole && (
                 <p className="mt-0.5 text-sm font-semibold text-slate-900">
-                  {ROLE_LABELS[currentRole] || 'Membro'}
+                  {ROLE_LABELS[currentRole] || 'Participante'}
                 </p>
               )}
             </div>
@@ -267,7 +267,7 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({
                 className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium"
               >
                 <option value="owner">Admin</option>
-                <option value="resident">Membro</option>
+                <option value="resident">Participante</option>
                 <option value="guest">Visitante</option>
               </select>
 

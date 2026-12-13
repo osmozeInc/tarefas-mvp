@@ -27,7 +27,7 @@ async function flushTask(taskId: number) {
   inFlightPayloads.set(taskId, entry.payload);
 
   try {
-    await api.post('/jarvis/action', entry.payload);
+    await api.post('/hub/action', entry.payload);
   } catch (err) {
     console.error('Erro ao sincronizar checklist:', err);
   } finally {

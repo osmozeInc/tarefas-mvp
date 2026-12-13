@@ -84,7 +84,7 @@ export const HouseDetail: React.FC = () => {
   const [completingTask, setCompletingTask] = useState<any>(null);
   const [completionNote, setCompletionNote] = useState('');
 
-  // Edição completa do Espaço (Nome, Descrição, Ícone e Membros)
+  // Edição completa do Espaço (Nome, Descrição, Ícone e Participantes)
   const [houseName, setHouseName] = useState('');
   const [houseDesc, setHouseDesc] = useState('');
   const [houseIcon, setHouseIcon] = useState('folder');
@@ -138,7 +138,7 @@ export const HouseDetail: React.FC = () => {
       setTasks(mergedTasks);
 
       api
-        .get('/jarvis/state')
+        .get('/hub/state')
         .then((res) => {
           const raw = res.data;
           const patchArr = (arr: any) =>
@@ -290,12 +290,12 @@ export const HouseDetail: React.FC = () => {
     }
 
     flushAllPendingTasks();
-    await api.post('/jarvis/action', cleanPayload);
+    await api.post('/hub/action', cleanPayload);
     loadData(false);
   };
 
   const handleDeleteItem = async (taskId: number) => {
-    await api.post('/jarvis/action', { action: 'delete', task_id: taskId });
+    await api.post('/hub/action', { action: 'delete', task_id: taskId });
     setModalOpen(false);
     setActiveItem(null);
     await loadData(true);
@@ -339,7 +339,7 @@ export const HouseDetail: React.FC = () => {
     syncMeuDiaCache(taskId, patch, action === 'complete');
 
     try {
-      await api.post('/jarvis/action', {
+      await api.post('/hub/action', {
         action,
         task_id: taskId,
         completion_note: note || undefined,
@@ -400,7 +400,7 @@ export const HouseDetail: React.FC = () => {
     e.preventDefault();
     setSavingHouse(true);
     try {
-      await api.post('/jarvis/action', {
+      await api.post('/hub/action', {
         action: 'update_space',
         house_id: Number(id),
         name: houseName.trim(),
@@ -1186,7 +1186,7 @@ export const HouseDetail: React.FC = () => {
                         {m.pivot?.role === 'owner'
                           ? 'Admin'
                           : m.pivot?.role === 'resident'
-                          ? 'Membro'
+                          ? 'Participante'
                           : 'Visitante'}
                       </span>
                     </div>

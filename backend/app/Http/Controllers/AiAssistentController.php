@@ -11,14 +11,12 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Http;
 
 class AiAssistentController extends Controller
 {
     public function state(Request $request)
     {
         $user = $request->user();
-        $today = now()->toDateString();
 
         $houses = $user->houses()
             ->with(['members:id,name,nickname,email,avatar'])
@@ -45,24 +43,12 @@ class AiAssistentController extends Controller
                 }
             });
 
-        $briefing = DB::table('daily_briefings')
-            ->where('user_id', $user->id)
-            ->where('reference_date', $today)
-            ->first();
-
-        if ($briefing) {
-            $briefing->calendar_events = is_string($briefing->calendar_events) ? json_decode($briefing->calendar_events, true) : $briefing->calendar_events;
-            $briefing->pending_bills   = is_string($briefing->pending_bills) ? json_decode($briefing->pending_bills, true) : $briefing->pending_bills;
-            $briefing->emails_summary  = is_string($briefing->emails_summary) ? json_decode($briefing->emails_summary, true) : $briefing->emails_summary;
-        }
-
         $activeItems = $tasks->whereNull('completed_at');
 
         return response()->json([
             'timestamp'     => now()->toIso8601String(),
             'spaces'        => $houses,
             'all_tasks'     => $tasks->values(),
-            'briefing'      => $briefing,
             'in_progress'   => $activeItems->whereNotNull('in_progress_by')->values(),
             'pending_tasks' => $activeItems->whereIn('type', ['task', 'priority'])->values(),
             'lists'         => $activeItems->where('type', 'list')->values(),
@@ -473,81 +459,6 @@ class AiAssistentController extends Controller
         }
 
         return $base->addDay();
-    }
-
-    public function voice(Request $request)
-    {
-        $validated = $request->validate([
-            'text' => 'required|string|max:1000',
-        ]);
-
-        $user = $request->user();
-        $rawText = trim($validated['text']);
-        $lower = mb_strtolower($rawText, 'UTF-8');
-
-        $contextType = 'personal';
-        if (preg_match('/\b(sev|ag[eê]ncia|cliente|landing|marketing|proposta)\b/u', $lower)) {
-            $contextType = 'agency';
-        } elseif (preg_match('/\b(uva|faculdade|aula|prova|estagio|est[aá]gio|pet|computa[cç][aã]o)\b/u', $lower)) {
-            $contextType = 'college';
-        } elseif (preg_match('/\b(amanda|casal|casa|mercado|comprar)\b/u', $lower)) {
-            $contextType = 'couple';
-        }
-
-        $type = 'task';
-        $priority = 'medium';
-        if (preg_match('/\b(prioridade|urgente|importante|foco)\b/u', $lower)) {
-            $priority = 'high';
-        } elseif (preg_match('/\b(nota|anote|anotar|lembrete|ideia)\b/u', $lower)) {
-            $type = 'note';
-        }
-
-        $cleanTitle = preg_replace('/^(jarvis|sistema)?[\s,]*(me lembre de|anote|anotar|criar|crie|adicionar|adicione)?[\s,]*(uma|um)?[\s,]*(prioridade|tarefa|nota)?[\s,:(para|de|na|no)]*/iu', '', $rawText);
-        $cleanTitle = ucfirst(trim($cleanTitle) ?: $rawText);
-
-        $house = $user->houses()->where('context_type', $contextType)->first()
-            ?? $user->houses()->first();
-
-        $task = Task::create([
-            'house_id'    => $house->id,
-            'created_by'  => $user->id,
-            'assigned_to' => $user->id,
-            'title'       => $cleanTitle,
-            'type'        => $type,
-            'priority'    => $priority,
-        ]);
-
-        return response()->json([
-            'status' => 'created',
-            'reply'  => "Registrado em {$house->name}.",
-            'task'   => $task->load('house:id,name,context_type,icon'),
-        ], 201);
-    }
-
-    public function webhookGoogle(Request $request)
-    {
-        abort_if($request->header('X-Jarvis-Secret') !== env('JARVIS_WEBHOOK_SECRET'), 403, 'Unauthorized');
-
-        $validated = $request->validate([
-            'user_id'         => 'required|exists:users,id',
-            'calendar_events' => 'nullable|array',
-            'pending_bills'   => 'nullable|array',
-            'emails_summary'  => 'nullable|array',
-            'spoken_summary'  => 'nullable|string',
-        ]);
-
-        DB::table('daily_briefings')->updateOrInsert(
-            ['user_id' => $validated['user_id'], 'reference_date' => now()->toDateString()],
-            [
-                'calendar_events' => json_encode($validated['calendar_events'] ?? []),
-                'pending_bills'   => json_encode($validated['pending_bills'] ?? []),
-                'emails_summary'  => json_encode($validated['emails_summary'] ?? []),
-                'spoken_summary'  => $validated['spoken_summary'] ?? null,
-                'updated_at'      => now(),
-            ]
-        );
-
-        return response()->json(['status' => 'briefing_saved']);
     }
 
     public function registerUser(Request $request)
