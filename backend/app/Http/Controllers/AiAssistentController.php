@@ -519,7 +519,6 @@ class AiAssistentController extends Controller
         $validated = $request->validate([
             'name'        => 'required|string|max:255',
             'nickname'    => 'required|string|max:60',
-            'phone'       => 'required|string|max:30',
             'email'       => 'required|email|unique:users,email',
             'password'    => 'required|string|min:6|confirmed',
             'theme_color' => 'nullable|string|max:20',
@@ -528,7 +527,6 @@ class AiAssistentController extends Controller
         $user = User::create([
             'name'                  => $validated['name'],
             'nickname'              => $validated['nickname'],
-            'phone'                 => $validated['phone'],
             'email'                 => $validated['email'],
             'password'              => Hash::make($validated['password']),
             'theme_color'           => $validated['theme_color'] ?? 'orange',
@@ -558,7 +556,6 @@ class AiAssistentController extends Controller
             'name'                  => 'sometimes|required|string|max:255',
             'nickname'              => 'nullable|string|max:60',
             'email'                 => 'sometimes|required|email|unique:users,email,' . $user->id,
-            'phone'                 => 'nullable|string|max:30',
             'bio'                   => 'nullable|string|max:500',
             'status_text'           => 'nullable|string|max:100',
             'avatar'                => 'nullable|string',
@@ -647,18 +644,25 @@ class AiAssistentController extends Controller
         }
 
         $cleanId = ltrim($q, '#');
+        $lower = mb_strtolower($q);
+        // Escapa os curingas do LIKE digitados pelo usuário ("%" e "_" não ampliam a busca)
+        $like = '%'.addcslashes($lower, '\\%_').'%';
 
+        // E-mail só por igualdade (sem trecho): ninguém lista contas digitando "@gmail".
+        // LOWER() em vez de ilike para valer também no SQLite dos testes.
         $users = User::where('id', '!=', $user->id)
-            ->where(function ($query) use ($q, $cleanId) {
-                if (is_numeric($cleanId)) {
+            ->where(function ($query) use ($q, $cleanId, $lower, $like) {
+                if (ctype_digit($cleanId)) {
                     $query->orWhere('id', (int) $cleanId);
                 }
-                $query->orWhere('name', 'ilike', "%{$q}%")
-                      ->orWhere('nickname', 'ilike', "%{$q}%")
-                      ->orWhere('email', 'ilike', "%{$q}%");
+                $query->orWhereRaw("LOWER(name) LIKE ? ESCAPE '\\'", [$like])
+                    ->orWhereRaw("LOWER(nickname) LIKE ? ESCAPE '\\'", [$like]);
+                if (str_contains($q, '@')) {
+                    $query->orWhereRaw('LOWER(email) = ?', [$lower]);
+                }
             })
             ->limit(15)
-            ->get(['id', 'name', 'nickname', 'email', 'avatar', 'status_text']);
+            ->get(['id', 'name', 'nickname', 'avatar', 'status_text']);
 
         $relations = DB::table('friendships')
             ->where(function ($qBuilder) use ($user) {

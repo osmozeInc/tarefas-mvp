@@ -18,7 +18,6 @@ class User extends Authenticatable
         'name',
         'nickname',
         'email',
-        'phone',
         'bio',
         'status_text',
         'avatar',

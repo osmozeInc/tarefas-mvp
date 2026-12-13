@@ -281,7 +281,6 @@ export const ProfilePage: React.FC = () => {
   const [name, setName] = useState(user?.name || '');
   const [nickname, setNickname] = useState(user?.nickname || '');
   const [email, setEmail] = useState(user?.email || '');
-  const [phone, setPhone] = useState(user?.phone || '');
   const [bio, setBio] = useState(user?.bio || '');
   const [statusText, setStatusText] = useState(user?.status_text || '');
   const [avatar, setAvatar] = useState<string | null>(user?.avatar || null);
@@ -311,7 +310,6 @@ export const ProfilePage: React.FC = () => {
     setName(user?.name || '');
     setNickname(user?.nickname || '');
     setEmail(user?.email || '');
-    setPhone(user?.phone || '');
     setBio(user?.bio || '');
     setStatusText(user?.status_text || '');
     setAvatar(user?.avatar || null);
@@ -365,7 +363,6 @@ export const ProfilePage: React.FC = () => {
         name: name.trim(),
         nickname: nickname.trim() || null,
         email: email.trim(),
-        phone: phone.trim() || null,
         bio: bio.trim() || null,
         status_text: statusText.trim() || null,
         avatar,
@@ -493,7 +490,9 @@ export const ProfilePage: React.FC = () => {
 
             <div className="grid grid-cols-2 gap-3 border-b border-slate-100 pb-3">
               <div>
-                <span className="block text-[11px] font-medium text-slate-400">Apelido</span>
+                <span className="block text-[11px] font-medium text-slate-400">
+                  Nome ou apelido
+                </span>
                 <p className="mt-0.5 text-xs font-semibold text-slate-800">
                   {nickname || 'Não informado'}
                 </p>
@@ -525,18 +524,9 @@ export const ProfilePage: React.FC = () => {
               Contatos
             </h2>
 
-            <div className="space-y-3">
-              <div className="border-b border-slate-100 pb-3">
-                <span className="block text-[11px] font-medium text-slate-400">E-mail</span>
-                <p className="mt-0.5 break-all text-xs font-semibold text-slate-800">{email}</p>
-              </div>
-
-              <div>
-                <span className="block text-[11px] font-medium text-slate-400">Celular</span>
-                <p className="mt-0.5 text-xs font-semibold text-slate-800">
-                  {phone || 'Não informado'}
-                </p>
-              </div>
+            <div>
+              <span className="block text-[11px] font-medium text-slate-400">E-mail</span>
+              <p className="mt-0.5 break-all text-xs font-semibold text-slate-800">{email}</p>
             </div>
           </div>
 
@@ -589,14 +579,17 @@ export const ProfilePage: React.FC = () => {
               Identidade Pessoal
             </h2>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2">
               <div>
-                <label className="mb-1 block text-[11px] font-medium text-slate-500">Apelido</label>
+                <label className="mb-1 block text-[11px] font-medium text-slate-500">
+                  Nome ou apelido
+                </label>
                 <input
                   type="text"
+                  autoComplete="nickname"
                   value={nickname}
                   onChange={(e) => setNickname(e.target.value)}
-                  placeholder="Como quer ser chamado"
+                  placeholder="Ex: Caio"
                   className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
                 />
               </div>
@@ -647,28 +640,15 @@ export const ProfilePage: React.FC = () => {
               Contato e Segurança
             </h2>
 
-            <div className="space-y-3">
-              <div>
-                <label className="mb-1 block text-[11px] font-medium text-slate-500">E-mail *</label>
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-[11px] font-medium text-slate-500">Celular</label>
-                <input
-                  type="tel"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="(88) 99999-9999"
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
-                />
-              </div>
+            <div>
+              <label className="mb-1 block text-[11px] font-medium text-slate-500">E-mail *</label>
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+              />
             </div>
 
             <div className="grid grid-cols-1 gap-3 border-t border-slate-100 pt-2 min-[360px]:grid-cols-2">
@@ -803,7 +783,7 @@ export const FriendsPage: React.FC = () => {
       <header>
         <h1 className="text-xl font-bold text-slate-900">Amigos e Conexões</h1>
         <p className="text-xs text-slate-500">
-          Pesquise por Nome, Apelido, E-mail ou #ID. Toda conexão exige autorização.
+          Pesquise por nome, apelido, #ID ou e-mail completo. Toda conexão exige autorização.
         </p>
       </header>
 
@@ -813,14 +793,14 @@ export const FriendsPage: React.FC = () => {
         </div>
       )}
 
-      {/* BUSCA DE USUÁRIOS (NOME, APELIDO, EMAIL OU #ID) */}
+      {/* BUSCA DE USUÁRIOS (NOME, APELIDO, #ID OU E-MAIL COMPLETO) */}
       <div className="space-y-2.5 rounded-2xl bg-white p-4 shadow-2xs">
         <form onSubmit={handleSearch} className="flex gap-2">
           <div className="relative flex-1">
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
             <input
               type="text"
-              placeholder="Buscar nome, apelido, e-mail ou #ID..."
+              placeholder="Nome, apelido, #ID ou e-mail completo"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 py-2 text-xs focus:border-indigo-600 focus:bg-white focus:outline-none"

@@ -7,7 +7,6 @@ export interface User {
   name: string;
   nickname?: string | null;
   email: string;
-  phone?: string | null;
   bio?: string | null;
   status_text?: string | null;
   avatar?: string | null;

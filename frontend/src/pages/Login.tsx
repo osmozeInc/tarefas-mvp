@@ -8,7 +8,6 @@ export const Login: React.FC = () => {
   const [isRegister, setIsRegister] = useState(false);
   const [name, setName] = useState('');
   const [nickname, setNickname] = useState('');
-  const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [passwordConfirmation, setPasswordConfirmation] = useState('');
@@ -40,7 +39,6 @@ export const Login: React.FC = () => {
         ? {
             name: name.trim(),
             nickname: nickname.trim(),
-            phone: phone.trim(),
             email: email.trim(),
             password,
             password_confirmation: passwordConfirmation,
@@ -102,34 +100,19 @@ export const Login: React.FC = () => {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className="mb-1 block text-[11px] font-medium text-slate-500">
-                    Apelido *
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="Como prefere ser chamado"
-                    required
-                    value={nickname}
-                    onChange={(e) => setNickname(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-xs focus:border-indigo-600 focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-[11px] font-medium text-slate-500">
-                    Celular *
-                  </label>
-                  <input
-                    type="tel"
-                    placeholder="(88) 99999-9999"
-                    required
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-xs focus:border-indigo-600 focus:outline-none"
-                  />
-                </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-slate-500">
+                  Nome ou apelido *
+                </label>
+                <input
+                  type="text"
+                  placeholder="Ex: Caio"
+                  required
+                  autoComplete="nickname"
+                  value={nickname}
+                  onChange={(e) => setNickname(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs focus:border-indigo-600 focus:outline-none"
+                />
               </div>
             </>
           )}
