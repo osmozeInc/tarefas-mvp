@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\TaskPriority;
 use App\Models\House;
 use App\Models\Task;
+use App\Models\User;
 use App\Notifications\TaskMentionedNotification;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -58,8 +59,7 @@ class TaskController extends Controller
 
             $task->mentionedUsers()->sync($validMemberIds);
 
-            $usersToNotify = $house->members()->whereIn('users.id', $validMemberIds)->get();
-            Notification::send($usersToNotify, new TaskMentionedNotification($task->load('house'), $request->user()->name));
+            $this->notifyMentioned($house->members()->whereIn('users.id', $validMemberIds)->get(), $task, $request->user()->name);
         }
 
         return response()->json($task->load(['assignee:id,name', 'mentionedUsers:id,name']), 201);
@@ -96,8 +96,7 @@ class TaskController extends Controller
             $task->mentionedUsers()->sync($validMemberIds);
 
             if (! empty($newIds)) {
-                $usersToNotify = $house->members()->whereIn('users.id', $newIds)->get();
-                Notification::send($usersToNotify, new TaskMentionedNotification($task->load('house'), $request->user()->name));
+                $this->notifyMentioned($house->members()->whereIn('users.id', $newIds)->get(), $task, $request->user()->name);
             }
         }
 
@@ -161,5 +160,25 @@ class TaskController extends Controller
             ->get();
 
         return response()->json($tasks);
+    }
+
+    /**
+     * Avisa cada mencionado separadamente: o registro no banco vem antes do WebPush e
+     * uma falha de push (GMP ausente, inscrição expirada) não derruba o request nem
+     * impede o aviso aos demais.
+     *
+     * @param  iterable<int, User>  $users
+     */
+    private function notifyMentioned(iterable $users, Task $task, string $actorName): void
+    {
+        $notification = new TaskMentionedNotification($task->load('house'), $actorName);
+
+        foreach ($users as $user) {
+            try {
+                Notification::send($user, $notification);
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
     }
 }
