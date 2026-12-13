@@ -74,9 +74,10 @@ class HouseController extends Controller
 
         $house = House::where('invite_code', strtoupper($data['invite_code']))->firstOrFail();
 
-        $house->members()->syncWithoutDetaching([
-            $request->user()->id => ['role' => HouseRole::RESIDENT->value],
-        ]);
+        // Só entra quem ainda não é membro: reentrar nunca altera o papel atual
+        if (! $house->members()->where('users.id', $request->user()->id)->exists()) {
+            $house->members()->attach($request->user()->id, ['role' => HouseRole::RESIDENT->value]);
+        }
 
         return response()->json($house);
     }

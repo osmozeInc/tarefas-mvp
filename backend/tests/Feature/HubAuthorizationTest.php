@@ -282,4 +282,16 @@ class HubAuthorizationTest extends TestCase
 
         $this->assertNotNull($this->task->fresh());
     }
+
+    public function test_rejoining_by_code_never_changes_existing_role(): void
+    {
+        foreach ([$this->guest, $this->owner] as $user) {
+            Sanctum::actingAs($user);
+            $this->postJson('/api/houses/join', ['invite_code' => $this->house->invite_code])->assertOk();
+        }
+
+        $roles = $this->house->members()->get()->mapWithKeys(fn ($m) => [$m->id => $m->pivot->role]);
+        $this->assertSame('guest', $roles[$this->guest->id]);
+        $this->assertSame('owner', $roles[$this->owner->id]);
+    }
 }
