@@ -22,8 +22,11 @@ RUN composer install --no-interaction --optimize-autoloader --no-dev \
     && chmod -R 775 storage bootstrap/cache \
     && chmod +x docker-entrypoint.sh
 
+# Só tem efeito com --no-reload (passado no CMD); sem ele o artisan serve usa um único worker
 ENV PHP_CLI_SERVER_WORKERS=4
 
 EXPOSE 8000
 
-CMD ["./docker-entrypoint.sh"]
+# --no-reload: habilita os workers acima. A imagem não leva .env, então as variáveis do painel
+# já chegam ao processo HTTP de qualquer forma.
+CMD ["./docker-entrypoint.sh", "--no-reload"]
