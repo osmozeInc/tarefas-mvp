@@ -1,4 +1,4 @@
-import { Plus, Users, CheckSquare, X, GripVertical } from 'lucide-react';
+import { Plus, Users, CheckSquare, X, GripVertical, ListChecks, CheckCircle2 } from 'lucide-react';
 import { SpaceIcon, SPACE_ICON_OPTIONS } from '../components/SpaceIcon';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BottomSheetModal } from '../components/BottomSheetModal';
@@ -19,6 +19,8 @@ interface House {
   invite_code?: string;
   members_count: number;
   pending_tasks_count: number;
+  // Listas e notas abertas (não contam como pendência)
+  open_items_count?: number;
   members?: { id: number; name: string; email: string }[];
   pivot: { role: string; position?: number };
 }
@@ -305,7 +307,7 @@ export const Home: React.FC = () => {
                   </div>
                   <span className="shrink-0 rounded-full bg-indigo-50 px-2.5 py-1 text-[10px] font-semibold uppercase text-indigo-600">
                     {house.pivot?.role === 'owner'
-                      ? 'Admin'
+                      ? 'Dono'
                       : house.pivot?.role === 'guest'
                       ? 'Visitante'
                       : 'Participante'}
@@ -313,15 +315,13 @@ export const Home: React.FC = () => {
                 </div>
 
                 <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-500">
-                  <span className="flex items-center gap-1">
-                    <Users className="h-3.5 w-3.5" /> {house.members_count} participantes
+                  <span className="flex items-center gap-1" title="Participantes">
+                    <Users className="h-3.5 w-3.5" /> {house.members_count}
                   </span>
-                  <span className="flex items-center gap-1 font-medium text-amber-600">
-                    <CheckSquare className="h-3.5 w-3.5" /> {house.pending_tasks_count} pendentes
-                  </span>
-                  {house.invite_code && (
-                    <span className="font-mono text-[11px] text-slate-400">#{house.invite_code}</span>
-                  )}
+                  <SpaceCardStatus
+                    pending={house.pending_tasks_count}
+                    items={house.open_items_count ?? 0}
+                  />
                 </div>
               </div>
             );
@@ -527,5 +527,28 @@ export const Home: React.FC = () => {
         </div>
       </BottomSheetModal>
     </div>
+  );
+};
+
+/** Resumo do card: pendências primeiro; sem pendências, listas/notas abertas; vazio em verde. */
+const SpaceCardStatus: React.FC<{ pending: number; items: number }> = ({ pending, items }) => {
+  if (pending > 0) {
+    return (
+      <span className="flex items-center gap-1 font-medium text-amber-600">
+        <CheckSquare className="h-3.5 w-3.5" /> {pending} {pending === 1 ? 'pendente' : 'pendentes'}
+      </span>
+    );
+  }
+  if (items > 0) {
+    return (
+      <span className="flex items-center gap-1 font-medium text-indigo-600">
+        <ListChecks className="h-3.5 w-3.5" /> {items} {items === 1 ? 'item' : 'itens'}
+      </span>
+    );
+  }
+  return (
+    <span className="flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-700">
+      <CheckCircle2 className="h-3.5 w-3.5" /> 0 pendências
+    </span>
   );
 };

@@ -41,7 +41,7 @@ interface ProfileData {
 }
 
 const ROLE_LABELS: Record<string, string> = {
-  owner: 'Admin',
+  owner: 'Dono',
   resident: 'Participante',
   guest: 'Visitante',
 };
@@ -266,7 +266,7 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({
                 onChange={(e) => setSelectedRole(e.target.value)}
                 className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium"
               >
-                <option value="owner">Admin</option>
+                <option value="owner">Dono</option>
                 <option value="resident">Participante</option>
                 <option value="guest">Visitante</option>
               </select>

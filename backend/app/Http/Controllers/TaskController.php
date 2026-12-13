@@ -52,6 +52,7 @@ class TaskController extends Controller
         if (! empty($data['mentioned_user_ids'])) {
             $validMemberIds = $house->members()
                 ->whereIn('users.id', $data['mentioned_user_ids'])
+                ->where('users.id', '!=', $request->user()->id)
                 ->pluck('users.id')
                 ->toArray();
 
@@ -85,6 +86,7 @@ class TaskController extends Controller
         if (array_key_exists('mentioned_user_ids', $data)) {
             $validMemberIds = $house->members()
                 ->whereIn('users.id', $data['mentioned_user_ids'] ?? [])
+                ->where('users.id', '!=', $request->user()->id)
                 ->pluck('users.id')
                 ->toArray();
 

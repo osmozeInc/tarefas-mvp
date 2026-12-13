@@ -57,6 +57,12 @@ class Task extends Model
         return $query->where(fn (Builder $q) => $q->whereNull('type')->orWhereNotIn('type', ['list', 'note']));
     }
 
+    /** Listas e notas (o complemento de actionable). */
+    public function scopeListsAndNotes(Builder $query): Builder
+    {
+        return $query->whereIn('type', ['list', 'note']);
+    }
+
     public function house(): BelongsTo
     {
         return $this->belongsTo(House::class);

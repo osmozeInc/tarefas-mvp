@@ -1169,7 +1169,7 @@ function pushHint(
   if (status === 'default') return 'O navegador ainda não perguntou. Toque em "Ativar neste aparelho".';
   if (!accountEnabled) return 'Permitido no aparelho, mas os alertas estão silenciados na sua conta.';
   if (subscribed === false) {
-    return 'Permissão concedida, mas este aparelho ainda não está inscrito. Toque em "Sincronizar".';
+    return 'As notificações estão permitidas, mas ainda não chegam a este aparelho. Toque em "Reativar neste aparelho".';
   }
   return 'Este aparelho recebe alertas de tarefas, menções e solicitações.';
 }
@@ -1193,7 +1193,7 @@ export const SettingsPage: React.FC = () => {
     try {
       const { data } = await api.put('/user', { theme_color: colorId });
       setUser(data);
-      setStatusMsg('Cor do ambiente atualizada!');
+      setStatusMsg('Cor do tema atualizada!');
       setTimeout(() => setStatusMsg(''), 2500);
     } catch {
       // Mantém aplicado localmente mesmo se offline
@@ -1226,7 +1226,7 @@ export const SettingsPage: React.FC = () => {
   const handleEnableDevice = async () => {
     const result = await enablePush();
     push.refresh();
-    if (result.subscribed) flashStatus('Aparelho sincronizado para notificações!');
+    if (result.subscribed) flashStatus('Notificações ativadas neste aparelho!');
   };
 
   const pushBadge = PUSH_STATUS_BADGE[push.status];
@@ -1249,7 +1249,7 @@ export const SettingsPage: React.FC = () => {
       {/* Personalização de Cores do Ambiente */}
       <div className="space-y-3 rounded-2xl bg-white p-4 shadow-2xs">
         <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-400">
-          <Palette className="h-3.5 w-3.5" /> Cor de Preferência do Ambiente
+          <Palette className="h-3.5 w-3.5" /> Cor do tema
         </div>
         <div className="grid grid-cols-3 gap-2.5">
           {THEME_OPTIONS.map((t) => (
@@ -1315,7 +1315,7 @@ export const SettingsPage: React.FC = () => {
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-50 py-2.5 text-xs font-semibold text-indigo-700 active:bg-indigo-100"
           >
             <ShieldCheck className="h-4 w-4" />
-            {push.status === 'default' ? 'Ativar neste aparelho' : 'Sincronizar'}
+            {push.status === 'default' ? 'Ativar neste aparelho' : 'Reativar neste aparelho'}
           </button>
         )}
       </div>

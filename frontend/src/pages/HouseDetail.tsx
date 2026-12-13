@@ -22,6 +22,7 @@ import {
   RotateCcw,
   AlertTriangle,
   RefreshCw,
+  Clock,
 } from 'lucide-react';
 import { queueTaskChecklistSave, runTaskAction } from '../services/syncQueue';
 import {
@@ -35,6 +36,8 @@ import {
   buildStatusPatch,
   isActionableTask,
   isTaskOverdue,
+  isFutureTask,
+  formatDueShort,
   todayDateString,
   type TaskStatusAction,
 } from '../utils/tasks';
@@ -88,6 +91,7 @@ export const HouseDetail: React.FC = () => {
   const [houseDesc, setHouseDesc] = useState('');
   const [houseIcon, setHouseIcon] = useState('folder');
   const [houseDefaultRole, setHouseDefaultRole] = useState<JoinRole>('resident');
+  const [houseRankingEnabled, setHouseRankingEnabled] = useState(true);
   const [savingHouse, setSavingHouse] = useState(false);
   const [regeneratingCode, setRegeneratingCode] = useState(false);
 
@@ -108,6 +112,25 @@ export const HouseDetail: React.FC = () => {
   const myRole = house?.members?.find((m: any) => m.id === user?.id)?.pivot?.role || 'guest';
   const canInteract = myRole === 'owner' || myRole === 'resident';
   const isOwner = myRole === 'owner';
+  // Espaço individual: sem chat, ranking, menções nem responsáveis. Só decide após carregar.
+  const isSolo = Boolean(house) && (house.members?.length ?? 0) <= 1;
+  const showRanking = !isSolo && house?.ranking_enabled !== false;
+  const visibleTabs = isSolo
+    ? (['tasks', 'dashboard'] as const)
+    : (['tasks', 'chat', 'dashboard'] as const);
+
+  // Ficou sozinho com o Chat aberto: volta para Itens (ajuste durante o render, sem efeito)
+  if (tab === 'chat' && isSolo) {
+    setTab('tasks');
+  }
+
+  // Participantes começa expandido em espaço individual. Aplicado uma vez por espaço,
+  // quando os dados dele chegam; recargas em segundo plano não desfazem o clique do usuário.
+  const [membersDefaultFor, setMembersDefaultFor] = useState<string | null>(null);
+  if (house && String(house.id) === String(id) && membersDefaultFor !== String(id)) {
+    setMembersDefaultFor(String(id));
+    setMembersExpanded(isSolo);
+  }
 
   const syncHouseForm = (houseData: any) => {
     setHouse(houseData);
@@ -115,6 +138,7 @@ export const HouseDetail: React.FC = () => {
     setHouseDesc(houseData.description || '');
     setHouseIcon(normalizeIconKey(houseData.icon));
     setHouseDefaultRole(houseData.default_role === 'guest' ? 'guest' : 'resident');
+    setHouseRankingEnabled(houseData.ranking_enabled !== false);
   };
 
   // Respostas de um espaço anterior (troca rápida de rota) não podem sobrescrever o atual
@@ -372,6 +396,7 @@ export const HouseDetail: React.FC = () => {
         // member_ids não é enviado: a lista local é uma foto do carregamento e removeria
         // quem entrou pelo código nesse meio-tempo. Participantes são geridos à parte.
         default_role: houseDefaultRole,
+        ranking_enabled: houseRankingEnabled,
       });
       await loadData(true);
     } finally {
@@ -533,7 +558,7 @@ export const HouseDetail: React.FC = () => {
                 type="button"
                 onClick={() => loadData(true)}
                 className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                title="Sincronizar espaço"
+                title="Atualizar"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin text-indigo-600' : ''}`} />
               </button>
@@ -541,7 +566,7 @@ export const HouseDetail: React.FC = () => {
           </div>
 
           <div className="flex border-t border-slate-100 text-xs font-semibold">
-            {(['tasks', 'chat', 'dashboard'] as const).map((t) => (
+            {visibleTabs.map((t) => (
               <button
                 key={t}
                 onClick={() => setTab(t)}
@@ -553,7 +578,7 @@ export const HouseDetail: React.FC = () => {
                   ? `Itens (${tasks.filter((i) => !i.completed_at && isActionableTask(i)).length})`
                   : t === 'chat'
                   ? 'Chat'
-                  : 'Dashboard'}
+                  : 'Resumo'}
               </button>
             ))}
           </div>
@@ -659,6 +684,7 @@ export const HouseDetail: React.FC = () => {
                   {sortedTasksOnly.map((task) => {
                     const isInProgress = Boolean(task.in_progress_by && !task.completed_at);
                     const isOverdue = isTaskOverdue(task);
+                    const isFuture = isFutureTask(task);
                     const assigneeNames =
                       Array.isArray(task.assignees) && task.assignees.length > 0
                         ? task.assignees.map((a: any) => a.nickname || a.name).join(', ')
@@ -673,6 +699,8 @@ export const HouseDetail: React.FC = () => {
                             ? 'rounded-2xl border-2 border-red-500 bg-red-50/40 shadow-2xs'
                             : isInProgress
                             ? 'rounded-2xl border-2 border-amber-300 bg-amber-50/90 shadow-2xs'
+                            : isFuture
+                            ? 'rounded-2xl border border-dashed border-slate-200 bg-slate-50/70'
                             : 'rounded-2xl border border-slate-200/80 bg-white shadow-2xs'
                         }`}
                       >
@@ -681,7 +709,11 @@ export const HouseDetail: React.FC = () => {
                             {isInProgress && <Zap className="h-3.5 w-3.5 shrink-0 text-amber-600" />}
                             <p
                               className={`truncate text-sm font-semibold ${
-                                task.completed_at ? 'line-through text-slate-400' : 'text-slate-800'
+                                task.completed_at
+                                  ? 'line-through text-slate-400'
+                                  : isFuture
+                                  ? 'font-medium text-slate-500'
+                                  : 'text-slate-800'
                               }`}
                             >
                               {task.title}
@@ -695,6 +727,14 @@ export const HouseDetail: React.FC = () => {
                           ) : isOverdue ? (
                             <p className="mt-0.5 text-[11px] font-semibold text-red-500">
                               Em atraso
+                            </p>
+                          ) : isFuture ? (
+                            <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-slate-400">
+                              <Clock className="h-3 w-3 shrink-0" />
+                              <span className="truncate">
+                                Futura · {formatDueShort(task)}
+                                {assigneeNames ? ` • ${assigneeNames}` : ''}
+                              </span>
                             </p>
                           ) : (
                             <p className="mt-0.5 truncate text-[11px] text-slate-400">
@@ -728,6 +768,15 @@ export const HouseDetail: React.FC = () => {
                                   >
                                     <Pause className="h-3.5 w-3.5" />
                                   </button>
+                                ) : isFuture ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleTaskAction('start_progress', task.id)}
+                                    className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                                    title="Focar nesta tarefa"
+                                  >
+                                    <Play className="h-3.5 w-3.5" />
+                                  </button>
                                 ) : (
                                   <button
                                     type="button"
@@ -737,13 +786,24 @@ export const HouseDetail: React.FC = () => {
                                     <Play className="h-3 w-3" /> Focar
                                   </button>
                                 )}
-                                <button
-                                  type="button"
-                                  onClick={() => setCompletingTask(task)}
-                                  className="flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
-                                >
-                                  <CheckCircle2 className="h-3.5 w-3.5" /> Concluir
-                                </button>
+                                {isFuture ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => setCompletingTask(task)}
+                                    className="rounded-lg p-1.5 text-slate-400 hover:bg-emerald-50 hover:text-emerald-600"
+                                    title="Concluir antes do prazo"
+                                  >
+                                    <CheckCircle2 className="h-4 w-4" />
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => setCompletingTask(task)}
+                                    className="flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+                                  >
+                                    <CheckCircle2 className="h-3.5 w-3.5" /> Concluir
+                                  </button>
+                                )}
                               </>
                             )}
                           </div>
@@ -1013,139 +1073,8 @@ export const HouseDetail: React.FC = () => {
             </div>
           )}
 
-          <div className="rounded-2xl bg-white p-4 shadow-2xs">
-            <div className="flex items-center justify-between text-xs font-semibold">
-              <span className="text-slate-700">Rendimento da Semana</span>
-              <span className="text-indigo-600">{progressPercent}% concluído</span>
-            </div>
-            <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
-              <div
-                className="h-full rounded-full bg-indigo-600 transition-all duration-300"
-                style={{ width: `${progressPercent}%` }}
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div className="rounded-2xl bg-white p-4 shadow-2xs">
-              <p className="text-xs text-slate-500">Pendentes Total</p>
-              <p className="mt-1 text-2xl font-bold text-amber-600">{stats.pending_total}</p>
-            </div>
-            <div className="rounded-2xl bg-white p-4 shadow-2xs">
-              <p className="text-xs text-slate-500">Concluídas (Semana)</p>
-              <p className="mt-1 text-2xl font-bold text-emerald-600">{stats.completed_this_week}</p>
-            </div>
-            <div className="rounded-2xl bg-white p-4 shadow-2xs">
-              <p className="text-xs text-slate-500">Prioridade Alta</p>
-              <p className="mt-1 text-2xl font-bold text-red-600">{stats.high_priority_pending}</p>
-            </div>
-            <div className="rounded-2xl bg-white p-4 shadow-2xs">
-              <p className="text-xs text-slate-500">Vencem na Semana</p>
-              <p className="mt-1 text-2xl font-bold text-indigo-600">{stats.due_this_week}</p>
-            </div>
-          </div>
-
-          {/* RANKING DA SEMANA (Apelido preto + #ID cinza ao lado, estilo Discord) */}
-          {stats.ranking?.length > 0 && (
-            <div className="rounded-2xl bg-white p-4 shadow-2xs">
-              <div className="mb-3 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-400">
-                <Trophy className="h-3.5 w-3.5 text-amber-500" /> Ranking da Semana
-              </div>
-              <div className="space-y-1.5">
-                {stats.ranking.map((member: any, idx: number) => {
-                  const fullMember = house.members?.find((hm: any) => hm.id === member.id);
-                  const displayNick = member.nickname || fullMember?.nickname || member.name;
-
-                  return (
-                    <div
-                      key={member.id}
-                      onClick={() =>
-                        setSelectedMember({
-                          id: member.id,
-                          name: member.name,
-                          nickname: displayNick,
-                          avatar: fullMember?.avatar,
-                          role: fullMember?.pivot?.role || 'resident',
-                        })
-                      }
-                      className="flex cursor-pointer items-center justify-between rounded-xl px-2 py-1.5 text-xs transition hover:bg-slate-50 active:bg-slate-100"
-                    >
-                      <div className="flex min-w-0 items-baseline gap-1.5">
-                        <span className="font-bold text-slate-500">{idx + 1}º</span>
-                        <span className="truncate font-semibold text-slate-950">{displayNick}</span>
-                        <span className="shrink-0 font-mono text-[11px] text-slate-400">
-                          #{member.id}
-                        </span>
-                      </div>
-                      <span className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-0.5 font-semibold text-emerald-700">
-                        {member.completed_week_count} concluídas
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* PARTICIPANTES (Minimizado por padrão; expande ao clicar) */}
-          <div className="rounded-2xl bg-white p-4 shadow-2xs">
-            <button
-              type="button"
-              onClick={() => setMembersExpanded((prev) => !prev)}
-              className="flex w-full items-center justify-between text-left"
-            >
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                Participantes ({house.members.length})
-              </span>
-              {membersExpanded ? (
-                <ChevronUp className="h-4 w-4 text-slate-400" />
-              ) : (
-                <ChevronDown className="h-4 w-4 text-slate-400" />
-              )}
-            </button>
-
-            {membersExpanded && (
-              <div className="mt-3 space-y-1 border-t border-slate-100 pt-2">
-                {house.members.map((m: any) => {
-                  const displayNick = m.nickname || m.name;
-
-                  return (
-                    <div
-                      key={m.id}
-                      onClick={() =>
-                        setSelectedMember({
-                          id: m.id,
-                          name: m.name,
-                          nickname: m.nickname,
-                          avatar: m.avatar,
-                          role: m.pivot?.role || 'resident',
-                        })
-                      }
-                      className="flex cursor-pointer items-center justify-between rounded-xl px-2 py-2 transition hover:bg-slate-50 active:bg-slate-100"
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-slate-950">
-                          {displayNick}
-                        </p>
-                        <p className="font-mono text-[11px] text-slate-400">{m.name}</p>
-                      </div>
-
-                      <span className="shrink-0 rounded-md bg-slate-100 px-2.5 py-1 text-[10px] font-bold uppercase text-slate-600">
-                        {m.pivot?.role === 'owner'
-                          ? 'Admin'
-                          : m.pivot?.role === 'resident'
-                          ? 'Participante'
-                          : 'Visitante'}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          {/* EDITAR ESPAÇO (Minimizado por padrão; expande ao clicar) */}
-          {isOwner ? (
+          {/* EDITAR ESPAÇO (só o dono; recolhido por padrão) */}
+          {isOwner && (
             <div className="rounded-2xl bg-white p-4 shadow-2xs">
               <button
                 type="button"
@@ -1247,6 +1176,21 @@ export const HouseDetail: React.FC = () => {
                     </p>
                   </div>
 
+                  <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50 p-3">
+                    <span>
+                      <span className="block text-xs font-semibold text-slate-800">Ranking da Semana</span>
+                      <span className="block text-[11px] text-slate-500">
+                        Mostrar quem mais concluiu tarefas no Resumo
+                      </span>
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={houseRankingEnabled}
+                      onChange={(e) => setHouseRankingEnabled(e.target.checked)}
+                      className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                    />
+                  </label>
+
                   {/* ADICIONAR AMIGOS AO ESPAÇO */}
                   <div className="space-y-2 border-t border-slate-100 pt-3">
                     <label className="block text-[11px] font-semibold text-slate-600">
@@ -1317,7 +1261,142 @@ export const HouseDetail: React.FC = () => {
                 </form>
               )}
             </div>
-          ) : (
+          )}
+
+          {totalWeekTasks > 0 && (
+            <div className="rounded-2xl bg-white p-4 shadow-2xs">
+              <div className="flex items-center justify-between text-xs font-semibold">
+                <span className="text-slate-700">Rendimento da Semana</span>
+                <span className="text-indigo-600">{progressPercent}% concluído</span>
+              </div>
+              <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+                <div
+                  className="h-full rounded-full bg-indigo-600 transition-all duration-300"
+                  style={{ width: `${progressPercent}%` }}
+                />
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="rounded-2xl bg-white p-4 shadow-2xs">
+              <p className="text-xs text-slate-500">Pendentes Total</p>
+              <p className="mt-1 text-2xl font-bold text-amber-600">{stats.pending_total}</p>
+            </div>
+            <div className="rounded-2xl bg-white p-4 shadow-2xs">
+              <p className="text-xs text-slate-500">Concluídas (Semana)</p>
+              <p className="mt-1 text-2xl font-bold text-emerald-600">{stats.completed_this_week}</p>
+            </div>
+            <div className="rounded-2xl bg-white p-4 shadow-2xs">
+              <p className="text-xs text-slate-500">Prioridade Alta</p>
+              <p className="mt-1 text-2xl font-bold text-red-600">{stats.high_priority_pending}</p>
+            </div>
+            <div className="rounded-2xl bg-white p-4 shadow-2xs">
+              <p className="text-xs text-slate-500">Vencem na Semana</p>
+              <p className="mt-1 text-2xl font-bold text-indigo-600">{stats.due_this_week}</p>
+            </div>
+          </div>
+
+          {/* RANKING DA SEMANA (Apelido preto + #ID cinza ao lado, estilo Discord) */}
+          {showRanking && stats.ranking?.length > 0 && (
+            <div className="rounded-2xl bg-white p-4 shadow-2xs">
+              <div className="mb-3 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-400">
+                <Trophy className="h-3.5 w-3.5 text-amber-500" /> Ranking da Semana
+              </div>
+              <div className="space-y-1.5">
+                {stats.ranking.map((member: any, idx: number) => {
+                  const fullMember = house.members?.find((hm: any) => hm.id === member.id);
+                  const displayNick = member.nickname || fullMember?.nickname || member.name;
+
+                  return (
+                    <div
+                      key={member.id}
+                      onClick={() =>
+                        setSelectedMember({
+                          id: member.id,
+                          name: member.name,
+                          nickname: displayNick,
+                          avatar: fullMember?.avatar,
+                          role: fullMember?.pivot?.role || 'resident',
+                        })
+                      }
+                      className="flex cursor-pointer items-center justify-between rounded-xl px-2 py-1.5 text-xs transition hover:bg-slate-50 active:bg-slate-100"
+                    >
+                      <div className="flex min-w-0 items-baseline gap-1.5">
+                        <span className="font-bold text-slate-500">{idx + 1}º</span>
+                        <span className="truncate font-semibold text-slate-950">{displayNick}</span>
+                        <span className="shrink-0 font-mono text-[11px] text-slate-400">
+                          #{member.id}
+                        </span>
+                      </div>
+                      <span className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-0.5 font-semibold text-emerald-700">
+                        {member.completed_week_count} concluídas
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* PARTICIPANTES (Minimizado por padrão; expande ao clicar) */}
+          <div className="rounded-2xl bg-white p-4 shadow-2xs">
+            <button
+              type="button"
+              onClick={() => setMembersExpanded((prev) => !prev)}
+              className="flex w-full items-center justify-between text-left"
+            >
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                Participantes ({house.members.length})
+              </span>
+              {membersExpanded ? (
+                <ChevronUp className="h-4 w-4 text-slate-400" />
+              ) : (
+                <ChevronDown className="h-4 w-4 text-slate-400" />
+              )}
+            </button>
+
+            {membersExpanded && (
+              <div className="mt-3 space-y-1 border-t border-slate-100 pt-2">
+                {house.members.map((m: any) => {
+                  const displayNick = m.nickname || m.name;
+
+                  return (
+                    <div
+                      key={m.id}
+                      onClick={() =>
+                        setSelectedMember({
+                          id: m.id,
+                          name: m.name,
+                          nickname: m.nickname,
+                          avatar: m.avatar,
+                          role: m.pivot?.role || 'resident',
+                        })
+                      }
+                      className="flex cursor-pointer items-center justify-between rounded-xl px-2 py-2 transition hover:bg-slate-50 active:bg-slate-100"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-slate-950">
+                          {displayNick}
+                        </p>
+                        <p className="font-mono text-[11px] text-slate-400">{m.name}</p>
+                      </div>
+
+                      <span className="shrink-0 rounded-md bg-slate-100 px-2.5 py-1 text-[10px] font-bold uppercase text-slate-600">
+                        {m.pivot?.role === 'owner'
+                          ? 'Dono'
+                          : m.pivot?.role === 'resident'
+                          ? 'Participante'
+                          : 'Visitante'}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {!isOwner && (
             <button
               onClick={handleLeaveHouse}
               className="flex w-full items-center justify-center gap-2 rounded-2xl bg-red-50 py-3 text-xs font-semibold text-red-600"

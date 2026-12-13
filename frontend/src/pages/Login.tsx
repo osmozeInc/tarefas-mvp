@@ -49,7 +49,7 @@ export const Login: React.FC = () => {
 
       const { data } = await api.post(endpoint, payload);
       if (!data?.token || !data?.user) {
-        setError('Erro de comunicação com a API.');
+        setError('Não foi possível conectar. Verifique sua internet e tente novamente.');
         return;
       }
       login(data.token, data.user);
@@ -178,7 +178,7 @@ export const Login: React.FC = () => {
           {isRegister && (
             <div className="pt-1">
               <label className="mb-1.5 block text-[11px] font-medium text-slate-500">
-                Cor de Preferência do Ambiente
+                Cor do tema
               </label>
               <div className="grid grid-cols-6 gap-2">
                 {THEME_OPTIONS.map((t) => (

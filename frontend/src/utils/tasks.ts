@@ -34,6 +34,24 @@ export function isUpcomingRecurrence(task: any): boolean {
   return Boolean(due && due > todayDateString());
 }
 
+/**
+ * Tarefa com prazo depois de hoje, ainda aberta e fora de foco: exibida de forma mais discreta.
+ * Listas e notas não entram (não têm o fluxo de focar/concluir).
+ */
+export function isFutureTask(task: any): boolean {
+  if (!isActionableTask(task) || task?.completed_at || task?.in_progress_by) return false;
+  const due = dueDateString(task);
+  return Boolean(due && due > todayDateString());
+}
+
+/** "dd/mm" a partir do due_date, sem passar por fuso (evita voltar um dia). */
+export function formatDueShort(task: any): string {
+  const due = dueDateString(task);
+  if (!due) return '';
+  const [, m, d] = due.split('-');
+  return `${d}/${m}`;
+}
+
 export type TaskStatusAction = 'complete' | 'uncomplete' | 'start_progress' | 'stop_progress';
 
 interface Actor {

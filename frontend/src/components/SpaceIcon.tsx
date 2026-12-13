@@ -1,16 +1,35 @@
 import React from 'react';
 import {
   Folder,
-  Rocket,
-  GraduationCap,
-  Heart,
-  User,
+  Home,
   Briefcase,
-  Zap,
-  Target,
+  GraduationCap,
   BookOpen,
+  Wallet,
+  ShoppingCart,
+  HeartPulse,
+  Dumbbell,
+  Plane,
+  Heart,
+  Car,
+  PawPrint,
+  Utensils,
+  Lightbulb,
+  Target,
+  Rocket,
+  Gamepad2,
+  Music,
+  User,
+  Users,
+  Baby,
   Wrench,
+  Sprout,
+  CalendarDays,
+  Gift,
+  PartyPopper,
   Code,
+  // Legados: fora do seletor, mas ainda desenhados para espaços antigos
+  Zap,
   Globe,
   Layers,
   Star,
@@ -23,38 +42,65 @@ import {
 } from 'lucide-react';
 
 export const SPACE_ICON_OPTIONS = [
-  { id: 'folder', icon: Folder, label: 'Pasta' },
-  { id: 'rocket', icon: Rocket, label: 'Foguete' },
-  { id: 'graduation', icon: GraduationCap, label: 'Estudos' },
-  { id: 'heart', icon: Heart, label: 'Coração' },
-  { id: 'user', icon: User, label: 'Pessoal' },
+  { id: 'folder', icon: Folder, label: 'Geral' },
+  { id: 'house', icon: Home, label: 'Casa' },
   { id: 'briefcase', icon: Briefcase, label: 'Trabalho' },
-  { id: 'zap', icon: Zap, label: 'Energia' },
-  { id: 'target', icon: Target, label: 'Meta' },
+  { id: 'graduation', icon: GraduationCap, label: 'Estudos' },
   { id: 'book', icon: BookOpen, label: 'Leitura' },
-  { id: 'wrench', icon: Wrench, label: 'Ferramenta' },
-  { id: 'code', icon: Code, label: 'Código' },
-  { id: 'terminal', icon: Terminal, label: 'Terminal' },
-  { id: 'cpu', icon: Cpu, label: 'Sistema' },
-  { id: 'globe', icon: Globe, label: 'Global' },
-  { id: 'layers', icon: Layers, label: 'Camadas' },
-  { id: 'compass', icon: Compass, label: 'Direção' },
-  { id: 'star', icon: Star, label: 'Destaque' },
-  { id: 'bookmark', icon: Bookmark, label: 'Salvo' },
-  { id: 'award', icon: Award, label: 'Conquista' },
-  { id: 'shield', icon: Shield, label: 'Segurança' },
+  { id: 'wallet', icon: Wallet, label: 'Finanças' },
+  { id: 'cart', icon: ShoppingCart, label: 'Compras' },
+  { id: 'health', icon: HeartPulse, label: 'Saúde' },
+  { id: 'gym', icon: Dumbbell, label: 'Academia' },
+  { id: 'plane', icon: Plane, label: 'Viagem' },
+  { id: 'heart', icon: Heart, label: 'Casal' },
+  { id: 'car', icon: Car, label: 'Veículo' },
+  { id: 'pets', icon: PawPrint, label: 'Pets' },
+  { id: 'kitchen', icon: Utensils, label: 'Cozinha' },
+  { id: 'idea', icon: Lightbulb, label: 'Ideias' },
+  { id: 'target', icon: Target, label: 'Metas' },
+  { id: 'rocket', icon: Rocket, label: 'Projetos' },
+  { id: 'games', icon: Gamepad2, label: 'Lazer' },
+  { id: 'music', icon: Music, label: 'Música' },
+  { id: 'user', icon: User, label: 'Pessoal' },
+  { id: 'family', icon: Users, label: 'Família' },
+  { id: 'baby', icon: Baby, label: 'Filhos' },
+  { id: 'wrench', icon: Wrench, label: 'Manutenção' },
+  { id: 'garden', icon: Sprout, label: 'Jardim' },
+  { id: 'calendar', icon: CalendarDays, label: 'Eventos' },
+  { id: 'gift', icon: Gift, label: 'Presentes' },
+  { id: 'party', icon: PartyPopper, label: 'Festa' },
+  { id: 'code', icon: Code, label: 'Tecnologia' },
 ];
 
+// Ícones retirados do seletor. Espaços que já os usam continuam com o mesmo ícone.
+const LEGACY_ICONS: Record<string, typeof Folder> = {
+  zap: Zap,
+  globe: Globe,
+  layers: Layers,
+  star: Star,
+  bookmark: Bookmark,
+  terminal: Terminal,
+  cpu: Cpu,
+  compass: Compass,
+  award: Award,
+  shield: Shield,
+};
+
+function resolveIcon(key?: string | null): typeof Folder | null {
+  if (!key) return null;
+  return SPACE_ICON_OPTIONS.find((o) => o.id === key)?.icon ?? LEGACY_ICONS[key] ?? null;
+}
+
+/** Chave válida para o formulário. Ícones legados são preservados: salvar não os troca por pasta. */
 export function normalizeIconKey(raw?: string | null): string {
-  if (!raw) return 'folder';
-  return SPACE_ICON_OPTIONS.some((o) => o.id === raw) ? raw : 'folder';
+  return raw && resolveIcon(raw) ? raw : 'folder';
 }
 
 export const SpaceIcon: React.FC<{ icon?: string | null; className?: string }> = ({
   icon,
   className = 'h-4 w-4',
 }) => {
-  const found = SPACE_ICON_OPTIONS.find((o) => o.id === icon);
-  const IconComponent = found ? found.icon : Folder;
+  const IconComponent =
+    SPACE_ICON_OPTIONS.find((o) => o.id === icon)?.icon ?? (icon ? LEGACY_ICONS[icon] : undefined) ?? Folder;
   return <IconComponent className={className} />;
 };

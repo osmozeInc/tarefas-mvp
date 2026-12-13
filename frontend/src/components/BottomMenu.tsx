@@ -112,7 +112,10 @@ export const BottomMenu: React.FC = () => {
               to={to}
               className={({ isActive }) =>
                 `relative flex flex-1 flex-col items-center justify-center gap-1 py-2 text-[11px] font-semibold transition-colors ${
-                  isActive ? 'text-indigo-600' : 'text-slate-400 hover:text-slate-700'
+                  // Dentro de um espaço (/houses/:id) o ícone Espaços continua ativo
+                  isActive || (to === '/spaces' && location.pathname.startsWith('/houses/'))
+                    ? 'text-indigo-600'
+                    : 'text-slate-400 hover:text-slate-700'
                 }`
               }
             >

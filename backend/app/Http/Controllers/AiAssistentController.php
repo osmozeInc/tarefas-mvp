@@ -22,7 +22,8 @@ class AiAssistentController extends Controller
             ->with(['members:id,name,nickname,email,avatar'])
             ->withCount([
                 'members',
-                'tasks as pending_tasks_count' => fn($q) => $q->whereNull('completed_at')->actionable()
+                'tasks as pending_tasks_count' => fn($q) => $q->whereNull('completed_at')->actionable(),
+                'tasks as open_items_count' => fn($q) => $q->whereNull('completed_at')->listsAndNotes(),
             ])
             ->get()
             ->each(function (House $house) {
@@ -94,6 +95,7 @@ class AiAssistentController extends Controller
             'notify_entry'       => 'nullable|boolean',
             'client_date'        => 'nullable|date_format:Y-m-d',
             'default_role'       => ['nullable', Rule::in(House::JOINABLE_ROLES)],
+            'ranking_enabled'    => 'nullable|boolean',
         ]);
 
         $user = $request->user();
@@ -125,6 +127,9 @@ class AiAssistentController extends Controller
             }
             if (!empty($validated['default_role'])) {
                 $house->default_role = $validated['default_role'];
+            }
+            if (array_key_exists('ranking_enabled', $validated) && $validated['ranking_enabled'] !== null) {
+                $house->ranking_enabled = (bool) $validated['ranking_enabled'];
             }
             $house->save();
 
@@ -249,7 +254,11 @@ class AiAssistentController extends Controller
             } elseif (!empty($validated['assigned_to'])) {
                 $assigneeIds = $this->onlyMembers($house, [$validated['assigned_to']]);
             }
-            $mentionIds = $this->onlyMembers($house, $validated['mentioned_user_ids'] ?? []);
+            // Ninguém menciona a si mesmo
+            $mentionIds = array_values(array_diff(
+                $this->onlyMembers($house, $validated['mentioned_user_ids'] ?? []),
+                [(int) $user->id]
+            ));
 
             $task = Task::create([
                 'house_id'    => $houseId,
@@ -350,7 +359,10 @@ class AiAssistentController extends Controller
             $houseName = $targetHouse->name;
 
             if (array_key_exists('mentioned_user_ids', $validated)) {
-                $newMentions = $this->onlyMembers($targetHouse, $validated['mentioned_user_ids'] ?? []);
+                $newMentions = array_values(array_diff(
+                    $this->onlyMembers($targetHouse, $validated['mentioned_user_ids'] ?? []),
+                    [(int) $user->id]
+                ));
                 $task->mentionedUsers()->sync($newMentions);
                 foreach ($newMentions as $mentionedId) {
                     if ((int) $mentionedId === (int) $user->id) continue;

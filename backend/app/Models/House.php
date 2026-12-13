@@ -16,6 +16,11 @@ class House extends Model
         'context_type',
         'icon',
         'default_role',
+        'ranking_enabled',
+    ];
+
+    protected $casts = [
+        'ranking_enabled' => 'boolean',
     ];
 
     /** Papéis que podem ser atribuídos automaticamente na entrada (nunca owner). */

@@ -8,6 +8,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -245,5 +246,71 @@ class SpaceSettingsTest extends TestCase
         Sanctum::actingAs($this->resident);
         $this->getJson('/api/hub/state')->assertOk()->assertJsonPath('spaces.0.invite_code', $this->house->invite_code);
         $this->getJson("/api/houses/{$this->house->id}")->assertOk()->assertJsonPath('invite_code', $this->house->invite_code);
+    }
+
+    // ---- menções ----
+
+    public function test_nobody_can_mention_themselves(): void
+    {
+        Notification::fake();
+        Sanctum::actingAs($this->owner);
+        $taskId = $this->postJson('/api/hub/action', [
+            'action' => 'create',
+            'house_id' => $this->house->id,
+            'title' => 'Com menção',
+            'mentioned_user_ids' => [$this->owner->id, $this->resident->id],
+        ])->assertSuccessful()->json('task.id');
+
+        $mentioned = fn () => Task::findOrFail($taskId)->mentionedUsers()->pluck('users.id')->all();
+        $this->assertSame([$this->resident->id], $mentioned());
+
+        $this->postJson('/api/hub/action', [
+            'action' => 'update',
+            'task_id' => $taskId,
+            'mentioned_user_ids' => [$this->owner->id],
+        ])->assertOk();
+        $this->assertSame([], $mentioned());
+
+        // Rota REST segue a mesma regra
+        $restId = $this->postJson("/api/houses/{$this->house->id}/tasks", [
+            'title' => 'REST',
+            'priority' => 'medium',
+            'mentioned_user_ids' => [$this->owner->id, $this->resident->id],
+        ])->assertCreated()->json('id');
+        $this->assertSame([$this->resident->id], Task::findOrFail($restId)->mentionedUsers()->pluck('users.id')->all());
+    }
+
+    // ---- ranking e contadores do card ----
+
+    public function test_owner_can_disable_ranking(): void
+    {
+        Sanctum::actingAs($this->owner);
+        $this->getJson("/api/houses/{$this->house->id}/dashboard")->assertOk()->assertJsonCount(2, 'ranking');
+
+        $this->postJson('/api/hub/action', [
+            'action' => 'update_space',
+            'house_id' => $this->house->id,
+            'ranking_enabled' => false,
+        ])->assertOk();
+
+        $this->assertFalse($this->house->fresh()->ranking_enabled);
+        $this->getJson("/api/houses/{$this->house->id}/dashboard")->assertOk()->assertJsonCount(0, 'ranking');
+        $this->getJson('/api/hub/state')->assertOk()->assertJsonPath('spaces.0.ranking_enabled', false);
+    }
+
+    public function test_space_cards_count_open_lists_and_notes_separately(): void
+    {
+        $this->makeTask();
+        $this->makeTask(['type' => 'list']);
+        $this->makeTask(['type' => 'note']);
+        $this->makeTask(['type' => 'note', 'completed_at' => now()]);
+
+        Sanctum::actingAs($this->owner);
+        $this->getJson('/api/hub/state')->assertOk()
+            ->assertJsonPath('spaces.0.pending_tasks_count', 1)
+            ->assertJsonPath('spaces.0.open_items_count', 2);
+        $this->getJson('/api/houses')->assertOk()
+            ->assertJsonPath('0.pending_tasks_count', 1)
+            ->assertJsonPath('0.open_items_count', 2);
     }
 }

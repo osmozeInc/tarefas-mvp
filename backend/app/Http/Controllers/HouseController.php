@@ -20,6 +20,7 @@ class HouseController extends Controller
             ->withCount([
                 'members',
                 'tasks as pending_tasks_count' => fn ($q) => $q->whereNull('completed_at')->actionable(),
+                'tasks as open_items_count' => fn ($q) => $q->whereNull('completed_at')->listsAndNotes(),
             ])
             ->get()
             ->each(fn (House $house) => $house->pivot?->role === HouseRole::GUEST->value
@@ -63,6 +64,7 @@ class HouseController extends Controller
             'name' => 'required|string|max:120',
             'description' => 'nullable|string|max:255',
             'default_role' => ['sometimes', Rule::in(House::JOINABLE_ROLES)],
+            'ranking_enabled' => 'sometimes|boolean',
         ]);
 
         $house->update($data);
@@ -142,7 +144,8 @@ class HouseController extends Controller
         $startOfWeek = now()->startOfWeek();
         $endOfWeek = now()->endOfWeek();
 
-        $ranking = $house->members()
+        // Ranking desligado pelo dono: nem calcula
+        $ranking = ! $house->ranking_enabled ? [] : $house->members()
             ->withCount([
                 'assignedTasks as completed_week_count' => fn ($q) => $q
                     ->actionable()

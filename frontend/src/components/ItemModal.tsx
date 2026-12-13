@@ -2,6 +2,7 @@ import { flushAllPendingTasks } from '../services/syncQueue';
 import React, { useEffect, useRef, useState } from 'react';
 import { BottomSheetModal } from './BottomSheetModal';
 import { SpaceIcon } from './SpaceIcon';
+import { useAuth } from '../contexts/AuthContext';
 import {
   Plus,
   Trash2,
@@ -72,6 +73,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
   defaultSpaceId,
   readOnly = false,
 }) => {
+  const { user } = useAuth();
   const [mode, setMode] = useState<'view' | 'edit'>('edit');
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -187,6 +189,17 @@ export const ItemModal: React.FC<ItemModalProps> = ({
   const currentSpace =
     spaces.find((s: any) => s.id === Number(houseId)) || initialItem?.house || spaces[0];
   const members: any[] = currentSpace?.members || [];
+  // Outros participantes (ninguém menciona a si mesmo). Vazio = espaço individual:
+  // sem Responsáveis, Menções nem aviso aos participantes.
+  const otherMembers = members.filter((m: any) => m.id !== user?.id);
+  const isSoloSpace = otherMembers.length === 0;
+
+  // Itens marcados vão para o fim só na exibição: o array salvo mantém a ordem original,
+  // que volta ao desmarcar ou ao ativar a numeração.
+  const sinkDoneItems = type === 'task' || (type === 'list' && listMode === 'checklist' && !isNumbered);
+  const displayChecklist = sinkDoneItems
+    ? [...checklist.filter((item) => !item.done), ...checklist.filter((item) => item.done)]
+    : checklist;
 
   const getDisplayName = (person: any) => person?.nickname || person?.name || 'Usuário';
 
@@ -208,13 +221,25 @@ export const ItemModal: React.FC<ItemModalProps> = ({
     );
   };
 
-  const handleStepKeyDown = (e: React.KeyboardEvent<HTMLInputElement>, idx: number, step: ChecklistItem) => {
+  // Trabalha sempre pelo id na ordem real; a posição na tela vem de displayChecklist.
+  const handleStepKeyDown = (e: React.KeyboardEvent<HTMLInputElement>, step: ChecklistItem) => {
     if (e.key === 'Enter') {
       e.preventDefault();
       const newId = `${Date.now()}_${Math.random()}`;
       setChecklist((prev) => {
         const next = [...prev];
-        next.splice(idx + 1, 0, {
+        const currentIdx = next.findIndex((item) => item.id === step.id);
+        let insertAt = currentIdx + 1;
+        // Item marcado é exibido no fim: a linha nova (desmarcada) entra logo após o último
+        // desmarcado, que é onde ela aparece na tela, imediatamente acima dos marcados.
+        if (sinkDoneItems && step.done) {
+          let lastUndone = -1;
+          next.forEach((item, i) => {
+            if (!item.done) lastUndone = i;
+          });
+          insertAt = lastUndone + 1;
+        }
+        next.splice(insertAt, 0, {
           id: newId,
           text: '',
           done: false,
@@ -225,7 +250,9 @@ export const ItemModal: React.FC<ItemModalProps> = ({
       setTimeout(() => stepInputRefs.current[newId]?.focus(), 0);
     } else if (e.key === 'Backspace' && step.text === '') {
       e.preventDefault();
-      const prevStep = checklist[idx - 1];
+      // Foco vai para a linha acima na tela (ordem exibida), não na ordem salva
+      const displayIdx = displayChecklist.findIndex((item) => item.id === step.id);
+      const prevStep = displayIdx > 0 ? displayChecklist[displayIdx - 1] : null;
       setChecklist((prev) => prev.filter((item) => item.id !== step.id));
       if (prevStep) {
         setTimeout(() => stepInputRefs.current[prevStep.id]?.focus(), 0);
@@ -324,10 +351,10 @@ export const ItemModal: React.FC<ItemModalProps> = ({
         due_date: type === 'task' && dueDate ? dueDate : null,
         assigned_to: type === 'task' ? (assignedIds[0] ?? null) : null,
         assigned_to_ids: type === 'task' ? assignedIds : [],
-        mentioned_user_ids: type === 'task' ? mentionedIds : [],
+        mentioned_user_ids: type === 'task' ? mentionedIds.filter((id) => id !== user?.id) : [],
         checklist: type !== 'note' ? finalChecklist : [],
         is_numbered: type === 'list' ? isNumbered : false,
-        notify_members: type !== 'task' ? notifyMembers : false,
+        notify_members: type !== 'task' && !isSoloSpace ? notifyMembers : false,
       });
       onClose();
     } finally {
@@ -489,7 +516,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                         Etapas / Checklist
                       </span>
                       <div className="space-y-1.5">
-                        {checklist.map((item) => (
+                        {displayChecklist.map((item) => (
                           <div
                             key={item.id}
                             onClick={() => toggleStepInView(item.id)}
@@ -525,6 +552,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                   </div>
 
                   <div className="grid grid-cols-2 gap-4 border-b border-slate-100 pb-3">
+                    {!isSoloSpace && (
                     <div>
                       <span className="block text-[11px] font-medium text-slate-400">Responsáveis</span>
                       <p className="mt-0.5 text-sm font-medium text-slate-800">
@@ -533,6 +561,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                           : 'Qualquer pessoa'}
                       </p>
                     </div>
+                    )}
                     <div>
                       <span className="block text-[11px] font-medium text-slate-400">Prazo</span>
                       <p className="mt-0.5 text-sm font-medium text-slate-800">
@@ -543,16 +572,18 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                     </div>
                   </div>
 
-                  <div>
-                    <span className="block text-[11px] font-medium text-slate-400">
-                      Participantes mencionados
-                    </span>
-                    <p className="mt-0.5 text-sm font-medium text-slate-800">
-                      {mentionedObjects.length > 0
-                        ? mentionedObjects.map((m: any) => `@${getDisplayName(m)}`).join(', ')
-                        : 'Nenhum participante mencionado'}
-                    </p>
-                  </div>
+                  {!isSoloSpace && (
+                    <div>
+                      <span className="block text-[11px] font-medium text-slate-400">
+                        Participantes mencionados
+                      </span>
+                      <p className="mt-0.5 text-sm font-medium text-slate-800">
+                        {mentionedObjects.length > 0
+                          ? mentionedObjects.map((m: any) => `@${getDisplayName(m)}`).join(', ')
+                          : 'Nenhum participante mencionado'}
+                      </p>
+                    </div>
+                  )}
                 </>
               )}
 
@@ -579,7 +610,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                       <p className="text-sm text-slate-500">Nenhum item adicionado.</p>
                     ) : (
                       <div className="space-y-1.5">
-                        {checklist.map((item, idx) => (
+                        {displayChecklist.map((item, idx) => (
                           <div
                             key={item.id}
                             onClick={() => toggleStepInView(item.id)}
@@ -729,7 +760,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
 
                     {checklist.length > 0 && (
                       <div className="divide-y divide-slate-100 rounded-xl border border-slate-200/80 bg-white">
-                        {checklist.map((step, idx) => (
+                        {displayChecklist.map((step, idx) => (
                           <div key={step.id} className="flex items-center gap-2.5 px-3 py-1.5">
                             {step.done ? (
                               <CheckSquare className="h-4 w-4 shrink-0 text-emerald-600" />
@@ -743,7 +774,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                               type="text"
                               value={step.text}
                               onChange={(e) => updateStepText(step.id, e.target.value)}
-                              onKeyDown={(e) => handleStepKeyDown(e, idx, step)}
+                              onKeyDown={(e) => handleStepKeyDown(e, step)}
                               placeholder={`Etapa ${idx + 1}...`}
                               className={`min-w-0 flex-1 bg-transparent py-1 text-xs placeholder:text-slate-400 focus:outline-none ${
                                 step.done ? 'text-slate-400 line-through' : 'text-slate-800'
@@ -848,6 +879,8 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                     />
                   </div>
 
+                  {!isSoloSpace && (
+                  <>
                   <div>
                     <p className="mb-1.5 text-[11px] font-medium text-slate-500">
                       Responsáveis (Selecione um ou mais; nenhum = Qualquer pessoa):
@@ -890,10 +923,10 @@ export const ItemModal: React.FC<ItemModalProps> = ({
 
                   <div>
                     <p className="mb-1.5 text-[11px] font-medium text-slate-500">
-                      Mencionar participantes (Envia alerta Push):
+                      Mencionar participantes (eles recebem um alerta):
                     </p>
                     <div className="flex flex-wrap gap-1.5">
-                      {members.map((m: any) => {
+                      {otherMembers.map((m: any) => {
                         const selected = mentionedIds.includes(m.id);
                         return (
                           <button
@@ -914,6 +947,8 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                       })}
                     </div>
                   </div>
+                  </>
+                  )}
                 </>
               )}
 
@@ -977,7 +1012,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                     {/* ITENS DA LISTA */}
                     {checklist.length > 0 && (
                       <div className="divide-y divide-slate-100 rounded-xl border border-slate-200/80 bg-white">
-                        {checklist.map((item, idx) => (
+                        {displayChecklist.map((item, idx) => (
                           <div key={item.id} className="flex items-center gap-2.5 px-3 py-1.5">
                             {listMode === 'checklist' ? (
                               <span className="flex shrink-0 items-center gap-1 text-slate-300">
@@ -1005,7 +1040,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                               type="text"
                               value={item.text}
                               onChange={(e) => updateStepText(item.id, e.target.value)}
-                              onKeyDown={(e) => handleStepKeyDown(e, idx, item)}
+                              onKeyDown={(e) => handleStepKeyDown(e, item)}
                               placeholder={`Item ${idx + 1}...`}
                               className={`min-w-0 flex-1 bg-transparent py-1 text-xs placeholder:text-slate-400 focus:outline-none ${
                                 listMode === 'checklist' && item.done
@@ -1036,17 +1071,19 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                     </button>
                   </div>
 
-                  <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs font-medium text-slate-700">
-                    <input
-                      type="checkbox"
-                      checked={notifyMembers}
-                      onChange={(e) => setNotifyMembers(e.target.checked)}
-                      className="h-4 w-4 rounded border-slate-300 text-indigo-600"
-                    />
-                    <span>
-                      Notificar participantes do espaço que esta lista foi {initialItem ? 'editada' : 'criada'}
-                    </span>
-                  </label>
+                  {!isSoloSpace && (
+                    <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs font-medium text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={notifyMembers}
+                        onChange={(e) => setNotifyMembers(e.target.checked)}
+                        className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                      />
+                      <span>
+                        Notificar participantes do espaço que esta lista foi {initialItem ? 'editada' : 'criada'}
+                      </span>
+                    </label>
+                  )}
                 </>
               )}
 
@@ -1063,17 +1100,19 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                     />
                   </div>
 
-                  <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs font-medium text-slate-700">
-                    <input
-                      type="checkbox"
-                      checked={notifyMembers}
-                      onChange={(e) => setNotifyMembers(e.target.checked)}
-                      className="h-4 w-4 rounded border-slate-300 text-indigo-600"
-                    />
-                    <span>
-                      Notificar participantes do espaço que esta nota foi {initialItem ? 'editada' : 'criada'}
-                    </span>
-                  </label>
+                  {!isSoloSpace && (
+                    <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs font-medium text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={notifyMembers}
+                        onChange={(e) => setNotifyMembers(e.target.checked)}
+                        className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                      />
+                      <span>
+                        Notificar participantes do espaço que esta nota foi {initialItem ? 'editada' : 'criada'}
+                      </span>
+                    </label>
+                  )}
                 </>
               )}
             </div>

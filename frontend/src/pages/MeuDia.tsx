@@ -9,6 +9,7 @@ import {
   ListChecks,
   StickyNote,
   Zap,
+  Clock,
 } from 'lucide-react';
 import { queueTaskChecklistSave, runTaskAction } from '../services/syncQueue';
 import { setOptimisticPatch, settleOptimisticPatch } from '../services/optimistic';
@@ -26,6 +27,8 @@ import {
   buildStatusPatch,
   isActionableTask,
   isTaskOverdue,
+  isFutureTask,
+  formatDueShort,
   isUpcomingRecurrence,
   todayDateString,
   type TaskStatusAction,
@@ -235,7 +238,7 @@ export const MeuDia: React.FC = () => {
             <button
               onClick={() => loadState(true)}
               className="rounded-lg p-1 text-slate-400 hover:bg-slate-200/60 hover:text-slate-700"
-              title="Forçar sincronização"
+              title="Atualizar"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin text-indigo-600' : ''}`} />
             </button>
@@ -273,6 +276,7 @@ export const MeuDia: React.FC = () => {
           {sortedTasksByPriority.map((task: any) => {
             const isInProgress = Boolean(task.in_progress_by);
             const isOverdue = isTaskOverdue(task);
+            const isFuture = isFutureTask(task);
 
             return (
               <div
@@ -283,6 +287,8 @@ export const MeuDia: React.FC = () => {
                     ? 'rounded-2xl border-2 border-red-500 bg-red-50/40 shadow-sm'
                     : isInProgress
                     ? 'rounded-2xl border-2 border-amber-400 bg-amber-50/80 shadow-sm'
+                    : isFuture
+                    ? 'rounded-2xl border border-dashed border-slate-200 bg-slate-50/70'
                     : 'rounded-2xl border border-slate-200/80 bg-white shadow-2xs'
                 }`}
               >
@@ -291,7 +297,11 @@ export const MeuDia: React.FC = () => {
                     {isInProgress && <Zap className="h-3.5 w-3.5 shrink-0 text-amber-600" />}
                     <p
                       className={`truncate text-sm font-semibold ${
-                        isInProgress && !isOverdue ? 'text-amber-950' : 'text-slate-800'
+                        isInProgress && !isOverdue
+                          ? 'text-amber-950'
+                          : isFuture
+                          ? 'font-medium text-slate-500'
+                          : 'text-slate-800'
                       }`}
                     >
                       {task.title}
@@ -303,6 +313,13 @@ export const MeuDia: React.FC = () => {
                       <SpaceIcon icon={task.house?.icon} className="h-3 w-3 shrink-0" />
                       <span className="truncate">{task.house?.name}</span>
                       <span>• Em atraso</span>
+                    </p>
+                  ) : isFuture ? (
+                    <p className="mt-0.5 flex items-center gap-1 text-[11px] font-medium text-slate-400">
+                      <SpaceIcon icon={task.house?.icon} className="h-3 w-3 shrink-0" />
+                      <span className="truncate">{task.house?.name}</span>
+                      <Clock className="ml-0.5 h-3 w-3 shrink-0" />
+                      <span className="shrink-0">Futura · {formatDueShort(task)}</span>
                     </p>
                   ) : (
                     <p className="mt-0.5 flex items-center gap-1 text-[11px] font-medium text-indigo-600">
@@ -326,6 +343,15 @@ export const MeuDia: React.FC = () => {
                     >
                       <Pause className="h-3.5 w-3.5" />
                     </button>
+                  ) : isFuture ? (
+                    <button
+                      type="button"
+                      onClick={() => handleAction('start_progress', task.id)}
+                      className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                      title="Focar nesta tarefa"
+                    >
+                      <Play className="h-3.5 w-3.5" />
+                    </button>
                   ) : (
                     <button
                       type="button"
@@ -336,18 +362,29 @@ export const MeuDia: React.FC = () => {
                       <Play className="h-3 w-3" /> Focar
                     </button>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => setCompletingTask(task)}
-                    className={`flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold ${
-                      isInProgress
-                        ? 'bg-amber-600 text-white hover:bg-amber-700'
-                        : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                    }`}
-                    title="Concluir tarefa"
-                  >
-                    <CheckCircle2 className="h-3.5 w-3.5" /> Concluir
-                  </button>
+                  {isFuture ? (
+                    <button
+                      type="button"
+                      onClick={() => setCompletingTask(task)}
+                      className="rounded-lg p-1.5 text-slate-400 hover:bg-emerald-50 hover:text-emerald-600"
+                      title="Concluir antes do prazo"
+                    >
+                      <CheckCircle2 className="h-4 w-4" />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setCompletingTask(task)}
+                      className={`flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold ${
+                        isInProgress
+                          ? 'bg-amber-600 text-white hover:bg-amber-700'
+                          : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                      }`}
+                      title="Concluir tarefa"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" /> Concluir
+                    </button>
+                  )}
                 </div>
                 )}
               </div>
