@@ -11,8 +11,9 @@ services:
     volumes:
       - tarefas_pgdata:/var/lib/postgresql/data
     ports:
-      # 5433 no host (a 5432 costuma estar ocupada); só no loopback, fora da rede local
-      - "127.0.0.1:5433:5432"
+      # 5434 no host (5432 e 5433 costumam estar ocupadas por outros bancos locais);
+      # só no loopback, fora da rede local
+      - "127.0.0.1:5434:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U tarefas -d tarefas"]
       interval: 3s
@@ -30,7 +31,7 @@ services:
     working_dir: /var/www/html
     # O volume sobrescreve o chmod +x feito na imagem; via sh não depende da permissão do arquivo.
     # --no-reload: sem ele, o `artisan serve` tira do processo HTTP as variáveis abaixo e
-    # relê o .env (127.0.0.1:5433), que não existe dentro do container.
+    # relê o .env (127.0.0.1:5434), que não existe dentro do container.
     command: ["sh", "./docker-entrypoint.sh", "--no-reload"]
     volumes:
       - ./backend:/var/www/html
