@@ -10,6 +10,8 @@ import {
   StickyNote,
   Zap,
   Clock,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { queueTaskChecklistSave, runTaskAction } from '../services/syncQueue';
 import { forgetCreated, setOptimisticPatch, settleOptimisticPatch } from '../services/optimistic';
@@ -35,6 +37,9 @@ import {
   type TaskStatusAction,
 } from '../utils/tasks';
 
+// Tarefas exibidas antes do "Ver mais" (Em Foco e atrasadas vêm primeiro na ordenação)
+const TASKS_PREVIEW_LIMIT = 8;
+
 const EDITABLE_FIELDS = ['title', 'description', 'priority', 'recurrence', 'due_date', 'checklist', 'is_numbered', 'house_id', 'type'];
 
 export const MeuDia: React.FC = () => {
@@ -46,6 +51,7 @@ export const MeuDia: React.FC = () => {
   const [activeItem, setActiveItem] = useState<any | null>(null);
   const [createType, setCreateType] = useState<'task' | 'list' | 'note' | null>(null);
   const [fabMenuOpen, setFabMenuOpen] = useState(false);
+  const [showAllTasks, setShowAllTasks] = useState(false);
 
   const [completingTask, setCompletingTask] = useState<any>(null);
   const [completionNote, setCompletionNote] = useState('');
@@ -312,9 +318,12 @@ export const MeuDia: React.FC = () => {
       {sortedTasksByPriority.length > 0 && (
         <section className="space-y-2">
           <h2 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
-            <ListTodo className="h-3.5 w-3.5" /> Tarefas por Prioridade
+            <ListTodo className="h-3.5 w-3.5" /> Tarefas por Prioridade ({sortedTasksByPriority.length})
           </h2>
-          {sortedTasksByPriority.map((task: any) => {
+          {(showAllTasks
+            ? sortedTasksByPriority
+            : sortedTasksByPriority.slice(0, TASKS_PREVIEW_LIMIT)
+          ).map((task: any) => {
             const isInProgress = Boolean(task.in_progress_by);
             const isOverdue = isTaskOverdue(task);
             const isFuture = isFutureTask(task);
@@ -432,6 +441,24 @@ export const MeuDia: React.FC = () => {
               </SavingFrame>
             );
           })}
+          {sortedTasksByPriority.length > TASKS_PREVIEW_LIMIT && (
+            <button
+              type="button"
+              onClick={() => setShowAllTasks((prev) => !prev)}
+              className="flex w-full items-center justify-center gap-1 rounded-xl py-2 text-xs font-semibold text-indigo-600 hover:bg-indigo-50"
+            >
+              {showAllTasks ? (
+                <>
+                  <ChevronUp className="h-3.5 w-3.5" /> Mostrar menos
+                </>
+              ) : (
+                <>
+                  <ChevronDown className="h-3.5 w-3.5" />
+                  {`Ver mais (${sortedTasksByPriority.length - TASKS_PREVIEW_LIMIT} restantes)`}
+                </>
+              )}
+            </button>
+          )}
         </section>
       )}
 
