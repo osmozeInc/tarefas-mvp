@@ -283,6 +283,15 @@ class HubAuthorizationTest extends TestCase
         $this->assertNotNull($this->task->fresh());
     }
 
+    public function test_social_state_only_offers_spaces_where_user_can_invite(): void
+    {
+        Sanctum::actingAs($this->guest);
+        $this->getJson('/api/social/state')->assertOk()->assertJsonCount(0, 'my_spaces');
+
+        Sanctum::actingAs($this->resident);
+        $this->getJson('/api/social/state')->assertOk()->assertJsonPath('my_spaces.0.id', $this->house->id);
+    }
+
     public function test_rejoining_by_code_never_changes_existing_role(): void
     {
         foreach ([$this->guest, $this->owner] as $user) {

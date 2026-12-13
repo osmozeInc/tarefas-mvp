@@ -1,13 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Plus,
   Play,
   Pause,
   CheckCircle2,
   ListTodo,
   RefreshCw,
   ListChecks,
+  StickyNote,
   Zap,
 } from 'lucide-react';
 import {
@@ -22,6 +22,7 @@ import { ItemModal } from '../components/ItemModal';
 import { SpaceIcon } from '../components/SpaceIcon';
 import { MeuPainelSkeleton } from '../components/Skeletons';
 import { useLockBodyScroll } from '../components/BottomSheetModal';
+import { SpeedDial } from '../components/SpeedDial';
 
 function isTaskOverdue(task: any): boolean {
   if (!task?.due_date || task.completed_at) return false;
@@ -37,6 +38,8 @@ export const MeuDia: React.FC = () => {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [activeItem, setActiveItem] = useState<any | null>(null);
+  const [createType, setCreateType] = useState<'task' | 'list' | 'note' | null>(null);
+  const [fabMenuOpen, setFabMenuOpen] = useState(false);
 
   const [completingTask, setCompletingTask] = useState<any>(null);
   const [completionNote, setCompletionNote] = useState('');
@@ -272,15 +275,25 @@ export const MeuDia: React.FC = () => {
     await loadState(false);
   };
 
-  const openCreateModal = () => {
+  const openCreateByType = (chosenType: 'task' | 'list' | 'note') => {
     setActiveItem(null);
+    setCreateType(chosenType);
     setModalOpen(true);
   };
 
   const openDetailModal = (item: any) => {
+    setCreateType(null);
     setActiveItem(item);
     setModalOpen(true);
   };
+
+  // Papel do usuário em cada espaço: visitante só visualiza
+  const roleBySpace = new Map<number, string>(
+    (panelState?.spaces || []).map((s: any) => [s.id, s.pivot?.role || 'guest'])
+  );
+  const canWriteIn = (houseId?: number) =>
+    houseId !== undefined && roleBySpace.has(houseId) && roleBySpace.get(houseId) !== 'guest';
+  const writableSpaces = (panelState?.spaces || []).filter((s: any) => canWriteIn(s.id));
 
   if (!panelState) {
     return <MeuPainelSkeleton />;
@@ -370,6 +383,7 @@ export const MeuDia: React.FC = () => {
                   )}
                 </div>
 
+                {canWriteIn(task.house_id) && (
                 <div
                   className="flex shrink-0 items-center gap-1.5"
                   onClick={(e) => e.stopPropagation()}
@@ -406,6 +420,7 @@ export const MeuDia: React.FC = () => {
                     <CheckCircle2 className="h-3.5 w-3.5" /> Concluir
                   </button>
                 </div>
+                )}
               </div>
             );
           })}
@@ -447,30 +462,45 @@ export const MeuDia: React.FC = () => {
         <div className="rounded-2xl border border-dashed border-slate-200 bg-white/60 p-8 text-center">
           <p className="text-sm font-semibold text-slate-700">Tudo limpo no seu painel!</p>
           <p className="mt-1 text-xs text-slate-400">
-            Toque no botão + abaixo para criar tarefas, listas ou notas.
+            {writableSpaces.length > 0
+              ? 'Toque no botão + abaixo para criar tarefas, listas ou notas.'
+              : 'Você ainda não participa de nenhum espaço com permissão de edição.'}
           </p>
         </div>
       )}
 
-      <button
-        type="button"
-        onClick={openCreateModal}
-        title="Adicionar Tarefa, Lista ou Nota"
-        className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom)*0.55)] right-5 z-30 flex h-14 w-14 items-center justify-center rounded-full bg-indigo-600 text-white shadow-lg shadow-indigo-600/30 transition active:scale-95"
-      >
-        <Plus className="h-6 w-6" />
-      </button>
+      {writableSpaces.length > 0 && (
+        <SpeedDial
+          open={fabMenuOpen}
+          onOpenChange={setFabMenuOpen}
+          title="Adicionar Tarefa, Lista ou Nota"
+          actions={[
+            { id: 'note', label: 'Nova Nota', icon: StickyNote, onClick: () => openCreateByType('note') },
+            { id: 'list', label: 'Nova Lista', icon: ListChecks, onClick: () => openCreateByType('list') },
+            { id: 'task', label: 'Nova Tarefa', icon: ListTodo, onClick: () => openCreateByType('task') },
+          ]}
+        />
+      )}
 
       <ItemModal
         isOpen={modalOpen}
         onClose={() => {
           setModalOpen(false);
           setActiveItem(null);
+          setCreateType(null);
         }}
         onSave={handleSaveItem}
         onDelete={handleDeleteItem}
+        readOnly={Boolean(activeItem) && !canWriteIn(activeItem?.house_id)}
         initialItem={activeItem}
-        spaces={panelState?.spaces || []}
+        initialType={createType}
+        spaces={
+          activeItem
+            ? (panelState?.spaces || []).filter(
+                (s: any) => canWriteIn(s.id) || s.id === activeItem.house_id
+              )
+            : writableSpaces
+        }
       />
 
       {completingTask && (

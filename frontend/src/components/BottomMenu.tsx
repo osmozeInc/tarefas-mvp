@@ -3,6 +3,9 @@ import React, { useEffect, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { Sun, Layers, Bell, User, Users, Settings, ChevronRight } from 'lucide-react';
 import api from '../services/api';
+import { useLockBodyScroll } from './BottomSheetModal';
+
+const SOCIAL_ROUTES = ['/profile', '/friends', '/settings', '/terms'];
 
 export const BottomMenu: React.FC = () => {
 
@@ -11,12 +14,26 @@ export const BottomMenu: React.FC = () => {
     return cached.filter((n: any) => !n.read_at).length;
   });
 
-  const [socialOpen, setSocialOpen] = useState(false);
+  // Guarda a rota em que o menu foi aberto; se a rota mudar (inclusive pelo voltar do navegador),
+  // o menu fecha durante o próprio render, sem esperar um efeito.
+  const [socialOpenAt, setSocialOpenAt] = useState<string | null>(null);
   const location = useLocation();
   const navigate = useNavigate();
+  if (socialOpenAt !== null && socialOpenAt !== location.pathname) {
+    setSocialOpenAt(null);
+  }
+  const socialOpen = socialOpenAt !== null;
+  const setSocialOpen = (open: boolean) => setSocialOpenAt(open ? location.pathname : null);
+
+  useLockBodyScroll(socialOpen);
+
+  // O cleanup do lock (que restaura o scroll anterior) roda antes deste efeito:
+  // a nova rota sempre abre no topo.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [location.pathname]);
 
   useEffect(() => {
-    setSocialOpen(false);
     const fetchUnread = () => {
       api
         .get('/notifications')
@@ -45,16 +62,15 @@ export const BottomMenu: React.FC = () => {
     { to: '/settings', icon: Settings, label: 'Configurações' },
   ];
 
-  const isSocialActive =
-    socialOpen || ['/profile', '/friends', '/settings'].includes(location.pathname);
+  const isSocialActive = SOCIAL_ROUTES.includes(location.pathname);
 
   return (
     <>
-      {/* Backdrop invisível para fechar o menu Social ao tocar fora */}
+      {/* Backdrop para fechar o menu Social ao tocar fora (z-40: acima do botão + das páginas, abaixo do menu) */}
       {socialOpen && (
         <div
           onClick={() => setSocialOpen(false)}
-          className="fixed inset-0 z-30 bg-black/15 backdrop-blur-[1px]"
+          className="fixed inset-0 z-40 bg-black/15 backdrop-blur-[1px]"
         />
       )}
 
@@ -115,7 +131,7 @@ export const BottomMenu: React.FC = () => {
           {/* 4º Item: Botão Social que abre o menu flutuante */}
           <button
             type="button"
-            onClick={() => setSocialOpen((prev) => !prev)}
+            onClick={() => setSocialOpen(!socialOpen)}
             className={`relative flex flex-1 flex-col items-center justify-center gap-1 py-2 text-[11px] font-semibold transition-colors ${
               isSocialActive ? 'text-indigo-600' : 'text-slate-400 hover:text-slate-700'
             }`}

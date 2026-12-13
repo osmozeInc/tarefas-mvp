@@ -573,7 +573,10 @@ class AiAssistentController extends Controller
             )
             ->get();
 
-        $mySpaces = $user->houses()->get(['houses.id', 'houses.name', 'houses.icon']);
+        // Só espaços em que o usuário pode convidar (send_space_invite exige owner/resident)
+        $mySpaces = $user->houses()
+            ->wherePivotIn('role', ['owner', 'resident'])
+            ->get(['houses.id', 'houses.name', 'houses.icon']);
 
         return response()->json([
             'friends'         => $friends,

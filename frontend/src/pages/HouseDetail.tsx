@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
-  Plus,
   Send,
   CheckCircle2,
   Copy,
@@ -17,7 +16,6 @@ import {
   ListTodo,
   ListChecks,
   StickyNote,
-  X,
   ChevronDown,
   ChevronUp,
   Zap,
@@ -37,6 +35,7 @@ import { ItemModal } from '../components/ItemModal';
 import { HouseDetailSkeleton } from '../components/Skeletons';
 import { useLockBodyScroll } from '../components/BottomSheetModal';
 import { MemberProfileModal } from '../components/MemberProfileModal';
+import { SpeedDial } from '../components/SpeedDial';
 import { SpaceIcon, SPACE_ICON_OPTIONS, normalizeIconKey } from '../components/SpaceIcon';
 
 function getTodayDateString(): string {
@@ -421,8 +420,10 @@ export const HouseDetail: React.FC = () => {
   };
 
   const allSpaces = cache.get<any[]>('houses_list', house ? [house] : []);
-  const spacesWithCurrent =
-    house && !allSpaces.some((s: any) => s.id === house.id) ? [house, ...allSpaces] : allSpaces;
+  // Mover um item só para espaços com permissão de escrita (o atual sempre aparece)
+  const spacesWithCurrent = (
+    house && !allSpaces.some((s: any) => s.id === house.id) ? [house, ...allSpaces] : allSpaces
+  ).filter((s: any) => s.id === house?.id || s.pivot?.role !== 'guest');
 
   // Filtragem e Ordenação Estrita: 1º Tarefas (por urgência) -> 2º Listas -> 3º Notas
   const { sortedTasksOnly, sortedListsOnly, sortedNotesOnly, totalFiltered } = useMemo(() => {
@@ -809,64 +810,17 @@ export const HouseDetail: React.FC = () => {
 
           {/* MENU FLUTUANTE ACIMA DO BOTÃO (+) */}
           {canInteract && (
-            <>
-              {fabMenuOpen && (
-                <div
-                  onClick={() => setFabMenuOpen(false)}
-                  className="fixed inset-0 z-30 bg-black/20 backdrop-blur-[1px]"
-                />
-              )}
-
-              <div className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom)*0.55)] right-5 z-40 flex flex-col items-end gap-2">
-                {fabMenuOpen && (
-                  <div className="mb-1 flex flex-col items-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setFabMenuOpen(false);
-                        setInviteModalOpen(true);
-                      }}
-                      className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 shadow-lg transition active:scale-95"
-                    >
-                      <UserPlus className="h-4 w-4 text-slate-700" /> Adicionar Participante
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openCreateByType('note')}
-                      className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 shadow-lg transition active:scale-95"
-                    >
-                      <StickyNote className="h-4 w-4 text-slate-700" /> Nova Nota
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openCreateByType('list')}
-                      className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 shadow-lg transition active:scale-95"
-                    >
-                      <ListChecks className="h-4 w-4 text-slate-700" /> Nova Lista
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openCreateByType('task')}
-                      className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 shadow-lg transition active:scale-95"
-                    >
-                      <ListTodo className="h-4 w-4 text-slate-700" /> Nova Tarefa
-                    </button>
-                  </div>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => setFabMenuOpen(!fabMenuOpen)}
-                  className={`flex h-14 w-14 items-center justify-center rounded-full text-white shadow-lg transition active:scale-95 ${
-                    fabMenuOpen
-                      ? 'bg-slate-900 shadow-slate-900/30'
-                      : 'bg-indigo-600 shadow-indigo-600/30'
-                  }`}
-                >
-                  {fabMenuOpen ? <X className="h-6 w-6" /> : <Plus className="h-6 w-6" />}
-                </button>
-              </div>
-            </>
+            <SpeedDial
+              open={fabMenuOpen}
+              onOpenChange={setFabMenuOpen}
+              title="Adicionar ao espaço"
+              actions={[
+                { id: 'invite', label: 'Adicionar Participante', icon: UserPlus, onClick: () => setInviteModalOpen(true) },
+                { id: 'note', label: 'Nova Nota', icon: StickyNote, onClick: () => openCreateByType('note') },
+                { id: 'list', label: 'Nova Lista', icon: ListChecks, onClick: () => openCreateByType('list') },
+                { id: 'task', label: 'Nova Tarefa', icon: ListTodo, onClick: () => openCreateByType('task') },
+              ]}
+            />
           )}
 
           {/* MODAL DE ADICIONAR PARTICIPANTE POR CÓDIGO */}
@@ -923,6 +877,7 @@ export const HouseDetail: React.FC = () => {
             }}
             onSave={handleSaveItem}
             onDelete={canInteract ? handleDeleteItem : undefined}
+            readOnly={!canInteract}
             initialItem={activeItem}
             initialType={createType}
             spaces={spacesWithCurrent}

@@ -34,6 +34,8 @@ interface ItemModalProps {
   initialType?: 'task' | 'list' | 'note' | null;
   spaces: any[];
   defaultSpaceId?: number | '';
+  /** Visitante: só visualiza (sem editar, excluir, reabrir ou marcar checklist). */
+  readOnly?: boolean;
 }
 
 const STANDARD_RECURRENCES = ['none', 'daily', 'weekdays', 'weekly', 'biweekly', 'monthly', 'yearly'];
@@ -68,6 +70,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
   initialType = null,
   spaces,
   defaultSpaceId,
+  readOnly = false,
 }) => {
   const [mode, setMode] = useState<'view' | 'edit'>('edit');
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
@@ -232,7 +235,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
 
   // Marcação de checklist permitida apenas no modo de visualização
   const toggleStepInView = (stepId: string) => {
-    if (mode !== 'view' || isCompleted) return;
+    if (mode !== 'view' || isCompleted || readOnly) return;
     if (type === 'list' && listMode === 'items') return;
 
     const updated = checklistRef.current.map((item) =>
@@ -385,7 +388,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
               </h3>
 
               <div className="flex items-center gap-1.5">
-                {isCompleted ? (
+                {readOnly ? null : isCompleted ? (
                   onUncomplete && (
                     <button
                       type="button"
@@ -407,7 +410,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                   </button>
                 )}
 
-                {onDelete && (
+                {onDelete && !readOnly && (
                   <button
                     type="button"
                     onClick={() => setConfirmDeleteOpen(true)}
@@ -491,7 +494,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                             key={item.id}
                             onClick={() => toggleStepInView(item.id)}
                             className={`flex items-center gap-2.5 py-1 text-sm ${
-                              isCompleted ? 'opacity-75' : 'cursor-pointer hover:opacity-80'
+                              isCompleted ? 'opacity-75' : readOnly ? '' : 'cursor-pointer hover:opacity-80'
                             }`}
                           >
                             {item.done ? (
@@ -581,7 +584,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                             key={item.id}
                             onClick={() => toggleStepInView(item.id)}
                             className={`flex items-center gap-2.5 border-b border-slate-100 py-2 text-sm ${
-                              listMode === 'items' || isCompleted
+                              listMode === 'items' || isCompleted || readOnly
                                 ? ''
                                 : 'cursor-pointer hover:opacity-80'
                             }`}
@@ -728,7 +731,11 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                       <div className="divide-y divide-slate-100 rounded-xl border border-slate-200/80 bg-white">
                         {checklist.map((step, idx) => (
                           <div key={step.id} className="flex items-center gap-2.5 px-3 py-1.5">
-                            <Square className="h-4 w-4 shrink-0 text-slate-300" />
+                            {step.done ? (
+                              <CheckSquare className="h-4 w-4 shrink-0 text-emerald-600" />
+                            ) : (
+                              <Square className="h-4 w-4 shrink-0 text-slate-300" />
+                            )}
                             <input
                               ref={(el) => {
                                 stepInputRefs.current[step.id] = el;
@@ -738,7 +745,9 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                               onChange={(e) => updateStepText(step.id, e.target.value)}
                               onKeyDown={(e) => handleStepKeyDown(e, idx, step)}
                               placeholder={`Etapa ${idx + 1}...`}
-                              className="min-w-0 flex-1 bg-transparent py-1 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none"
+                              className={`min-w-0 flex-1 bg-transparent py-1 text-xs placeholder:text-slate-400 focus:outline-none ${
+                                step.done ? 'text-slate-400 line-through' : 'text-slate-800'
+                              }`}
                             />
                             <button
                               type="button"
@@ -972,7 +981,11 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                           <div key={item.id} className="flex items-center gap-2.5 px-3 py-1.5">
                             {listMode === 'checklist' ? (
                               <span className="flex shrink-0 items-center gap-1 text-slate-300">
-                                <Square className="h-4 w-4" />
+                                {item.done ? (
+                                  <CheckSquare className="h-4 w-4 text-emerald-600" />
+                                ) : (
+                                  <Square className="h-4 w-4" />
+                                )}
                                 {isNumbered && (
                                   <span className="text-[11px] font-semibold text-slate-400">
                                     {idx + 1}.
@@ -994,7 +1007,11 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                               onChange={(e) => updateStepText(item.id, e.target.value)}
                               onKeyDown={(e) => handleStepKeyDown(e, idx, item)}
                               placeholder={`Item ${idx + 1}...`}
-                              className="min-w-0 flex-1 bg-transparent py-1 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none"
+                              className={`min-w-0 flex-1 bg-transparent py-1 text-xs placeholder:text-slate-400 focus:outline-none ${
+                                listMode === 'checklist' && item.done
+                                  ? 'text-slate-400 line-through'
+                                  : 'text-slate-800'
+                              }`}
                             />
 
                             <button

@@ -753,8 +753,9 @@ export const FriendsPage: React.FC = () => {
     try {
       const { data } = await api.get('/social/state');
       setSocial(data);
-      if (!selectedSpaceId && data.my_spaces?.length > 0) {
-        setSelectedSpaceId(data.my_spaces[0].id);
+      const spaceIds: number[] = (data.my_spaces || []).map((s: any) => s.id);
+      if (selectedSpaceId === '' || !spaceIds.includes(selectedSpaceId)) {
+        setSelectedSpaceId(spaceIds[0] ?? '');
       }
     } catch (err) {
       console.error('Erro ao carregar conexões:', err);
@@ -1037,13 +1038,15 @@ export const FriendsPage: React.FC = () => {
               </div>
 
               <div className="flex shrink-0 items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setInviteFriendModal(friend)}
-                  className="flex items-center gap-1 rounded-xl bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-600 hover:bg-indigo-100"
-                >
-                  <Send className="h-3 w-3" /> Convidar p/ Espaço
-                </button>
+                {social.my_spaces.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setInviteFriendModal(friend)}
+                    className="flex items-center gap-1 rounded-xl bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-600 hover:bg-indigo-100"
+                  >
+                    <Send className="h-3 w-3" /> Convidar p/ Espaço
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
