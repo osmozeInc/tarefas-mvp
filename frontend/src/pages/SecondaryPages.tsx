@@ -25,6 +25,7 @@ import api from '../services/api';
 import { cache } from '../services/cache';
 import { useNavigate } from 'react-router-dom';
 import { SpaceIcon } from '../components/SpaceIcon';
+import { PasswordInput } from '../components/PasswordInput';
 import { useLockBodyScroll } from '../components/BottomSheetModal';
 import { useAuth, THEME_OPTIONS, applyThemeColor } from '../contexts/AuthContext';
 import { usePushPermission } from '../hooks/usePushPermission';
@@ -670,16 +671,15 @@ export const ProfilePage: React.FC = () => {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 border-t border-slate-100 pt-2">
+            <div className="grid grid-cols-1 gap-3 border-t border-slate-100 pt-2 min-[360px]:grid-cols-2">
               <div>
                 <label className="mb-1 block text-[11px] font-medium text-slate-500">
                   Nova Senha
                 </label>
-                <input
-                  type="password"
+                <PasswordInput
                   autoComplete="new-password"
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={setPassword}
                   placeholder="Opcional"
                   className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
                 />
@@ -689,11 +689,10 @@ export const ProfilePage: React.FC = () => {
                 <label className="mb-1 block text-[11px] font-medium text-slate-500">
                   Confirmar Senha
                 </label>
-                <input
-                  type="password"
+                <PasswordInput
                   autoComplete="new-password"
                   value={passwordConfirmation}
-                  onChange={(e) => setPasswordConfirmation(e.target.value)}
+                  onChange={setPasswordConfirmation}
                   placeholder="Repita a senha"
                   className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
                 />

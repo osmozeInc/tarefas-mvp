@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
+import { PasswordInput } from '../components/PasswordInput';
 import { useAuth, THEME_OPTIONS, applyThemeColor } from '../contexts/AuthContext';
 
 export const Login: React.FC = () => {
@@ -145,15 +146,15 @@ export const Login: React.FC = () => {
             />
           </div>
 
-          <div className={isRegister ? 'grid grid-cols-2 gap-2.5' : ''}>
+          <div className={isRegister ? 'grid grid-cols-1 gap-2.5 min-[360px]:grid-cols-2' : ''}>
             <div>
               <label className="mb-1 block text-[11px] font-medium text-slate-500">Senha *</label>
-              <input
-                type="password"
+              <PasswordInput
                 placeholder="Mín. 6 caracteres"
                 required
+                autoComplete={isRegister ? 'new-password' : 'current-password'}
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={setPassword}
                 className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs focus:border-indigo-600 focus:outline-none"
               />
             </div>
@@ -163,12 +164,12 @@ export const Login: React.FC = () => {
                 <label className="mb-1 block text-[11px] font-medium text-slate-500">
                   Confirmar Senha *
                 </label>
-                <input
-                  type="password"
+                <PasswordInput
                   placeholder="Repita a senha"
                   required
+                  autoComplete="new-password"
                   value={passwordConfirmation}
-                  onChange={(e) => setPasswordConfirmation(e.target.value)}
+                  onChange={setPasswordConfirmation}
                   className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs focus:border-indigo-600 focus:outline-none"
                 />
               </div>
