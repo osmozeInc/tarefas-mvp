@@ -56,9 +56,12 @@ Route::middleware('auth:sanctum')->group(function () {
     // Tarefas por Espaço
     Route::get('/houses/{house}/tasks', [TaskController::class, 'index']);
     Route::post('/houses/{house}/tasks', [TaskController::class, 'store']);
-    Route::put('/houses/{house}/tasks/{task}', [TaskController::class, 'update']);
-    Route::patch('/houses/{house}/tasks/{task}/toggle', [TaskController::class, 'toggleComplete']);
-    Route::delete('/houses/{house}/tasks/{task}', [TaskController::class, 'destroy']);
+    // scopeBindings: a {task} precisa pertencer ao {house} da URL (senão 404)
+    Route::scopeBindings()->group(function () {
+        Route::put('/houses/{house}/tasks/{task}', [TaskController::class, 'update']);
+        Route::patch('/houses/{house}/tasks/{task}/toggle', [TaskController::class, 'toggleComplete']);
+        Route::delete('/houses/{house}/tasks/{task}', [TaskController::class, 'destroy']);
+    });
     Route::patch('/tasks/{task}/progress', [TaskController::class, 'toggleProgress']);
     Route::patch('/tasks/{task}/note', [TaskController::class, 'updateNote']);
 

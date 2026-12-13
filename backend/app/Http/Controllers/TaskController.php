@@ -67,6 +67,7 @@ class TaskController extends Controller
     public function update(Request $request, House $house, Task $task): JsonResponse
     {
         Gate::authorize('interact', $house);
+        abort_if($task->completed_at !== null, 422, 'Tarefas concluídas não podem ser editadas. Reabra a tarefa primeiro.');
 
         $data = $request->validate([
             'title' => 'sometimes|required|string|max:160',

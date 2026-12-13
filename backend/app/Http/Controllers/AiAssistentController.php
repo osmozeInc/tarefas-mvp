@@ -5,9 +5,11 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use App\Models\Task;
 use App\Models\House;
+use App\Notifications\SocialNotification;
 use Illuminate\Support\Str;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 
@@ -87,6 +89,7 @@ class AiAssistentController extends Controller
             'checklist'          => 'nullable|array',
             'is_numbered'        => 'nullable|boolean',
             'mentioned_user_ids' => 'nullable|array',
+            'mentioned_user_ids.*' => 'integer',
             'notify_members'     => 'nullable|boolean',
             'notify_at'          => 'nullable|date',
             'completion_note'    => 'nullable|string',
@@ -94,6 +97,7 @@ class AiAssistentController extends Controller
             'icon'               => 'nullable|string|max:32',
             'member_ids'         => 'nullable|array',
             'space_ids'          => 'nullable|array',
+            'space_ids.*'        => 'integer',
             'invite_code'        => 'nullable|string|max:20',
             'notify_entry'       => 'nullable|boolean',
         ]);
@@ -102,6 +106,7 @@ class AiAssistentController extends Controller
         $actorName = trim((string) ($user->nickname ?: $user->name));
 
         // REORDENAR ESPAÇOS DO USUÁRIO (Drag & Drop)
+        // O filtro por user_id já limita a atualização aos espaços dos quais o usuário participa.
         if ($validated['action'] === 'reorder_spaces') {
             $spaceIds = $validated['space_ids'] ?? [];
             foreach ($spaceIds as $index => $spaceId) {
@@ -117,6 +122,8 @@ class AiAssistentController extends Controller
         // ATUALIZAR ESPAÇO EXISTENTE
         if ($validated['action'] === 'update_space') {
             $house = House::with('members:id')->findOrFail($validated['house_id']);
+            Gate::authorize('manage', $house);
+
             $house->name = $validated['name'] ?? $house->name;
             $house->description = array_key_exists('description', $validated) ? $validated['description'] : $house->description;
             if (!empty($validated['icon'])) {
@@ -125,14 +132,15 @@ class AiAssistentController extends Controller
             $house->save();
 
             if (array_key_exists('member_ids', $validated) && is_array($validated['member_ids'])) {
-                $currentMemberIds = $house->members->pluck('id')->map(fn($id) => (int) $id)->toArray();
+                // Mantém o papel atual de quem continua; novos participantes só entram após aceitar o convite.
+                $currentRoles = $house->members->mapWithKeys(fn($m) => [(int) $m->id => $m->pivot->role])->all();
                 $desiredIds = array_unique(array_map('intval', $validated['member_ids']));
 
                 $keepSync = [$user->id => ['role' => 'owner']];
                 foreach ($desiredIds as $mId) {
                     if ($mId === (int) $user->id) continue;
-                    if (in_array($mId, $currentMemberIds, true)) {
-                        $keepSync[$mId] = ['role' => 'resident'];
+                    if (array_key_exists($mId, $currentRoles)) {
+                        $keepSync[$mId] = ['role' => $currentRoles[$mId]];
                     } else {
                         DB::table('space_invitations')->updateOrInsert(
                             ['house_id' => $house->id, 'invitee_id' => $mId],
@@ -223,12 +231,17 @@ class AiAssistentController extends Controller
                 ->when($validated['context_type'] ?? null, fn($q, $ctx) => $q->where('context_type', $ctx))
                 ->value('houses.id');
 
+            abort_if(!$houseId, 422, 'Nenhum espaço disponível para criar o item.');
+            $house = House::findOrFail($houseId);
+            Gate::authorize('interact', $house);
+
             $assigneeIds = [];
             if (array_key_exists('assigned_to_ids', $validated)) {
-                $assigneeIds = array_values(array_unique(array_map('intval', $validated['assigned_to_ids'] ?? [])));
+                $assigneeIds = $this->onlyMembers($house, $validated['assigned_to_ids'] ?? []);
             } elseif (!empty($validated['assigned_to'])) {
-                $assigneeIds = [(int) $validated['assigned_to']];
+                $assigneeIds = $this->onlyMembers($house, [$validated['assigned_to']]);
             }
+            $mentionIds = $this->onlyMembers($house, $validated['mentioned_user_ids'] ?? []);
 
             $task = Task::create([
                 'house_id'    => $houseId,
@@ -249,12 +262,12 @@ class AiAssistentController extends Controller
                 $task->assignees()->sync($assigneeIds);
             }
 
-            $houseName = House::where('id', $houseId)->value('name') ?? 'Espaço';
+            $houseName = $house->name;
             $notifiedUsers = [];
 
-            if (!empty($validated['mentioned_user_ids']) && method_exists($task, 'mentionedUsers')) {
-                $task->mentionedUsers()->sync($validated['mentioned_user_ids']);
-                foreach ($validated['mentioned_user_ids'] as $mentionedId) {
+            if (!empty($mentionIds)) {
+                $task->mentionedUsers()->sync($mentionIds);
+                foreach ($mentionIds as $mentionedId) {
                     if ((int) $mentionedId === (int) $user->id) continue;
                     $this->sendUserNotification(
                         (int) $mentionedId,
@@ -287,16 +300,24 @@ class AiAssistentController extends Controller
             ], 201);
         }
 
-        $task = Task::findOrFail($validated['task_id']);
+        $task = Task::with('house')->findOrFail($validated['task_id']);
+        Gate::authorize('interact', $task->house);
 
         // ATUALIZAR ITEM (BLOQUEADO SE JÁ CONCLUÍDO)
         if ($validated['action'] === 'update') {
             abort_if($task->completed_at !== null, 422, 'Tarefas concluídas não podem ser editadas. Reabra a tarefa primeiro.');
 
+            // Mover para outro espaço exige permissão de escrita também no destino
+            $targetHouse = $task->house;
+            if (!empty($validated['house_id']) && (int) $validated['house_id'] !== (int) $task->house_id) {
+                $targetHouse = House::findOrFail($validated['house_id']);
+                Gate::authorize('interact', $targetHouse);
+            }
+
             $previousAssigneeIds = $task->assignees()->pluck('users.id')->map(fn($id) => (int) $id)->toArray();
 
             $updateData = [
-                'house_id'    => $validated['house_id'] ?? $task->house_id,
+                'house_id'    => $targetHouse->id,
                 'title'       => $validated['title'] ?? $task->title,
                 'description' => array_key_exists('description', $validated) ? $validated['description'] : $task->description,
                 'type'        => $validated['type'] ?? $task->type,
@@ -309,19 +330,19 @@ class AiAssistentController extends Controller
 
             $newAssigneeIds = null;
             if (array_key_exists('assigned_to_ids', $validated)) {
-                $newAssigneeIds = array_values(array_unique(array_map('intval', $validated['assigned_to_ids'] ?? [])));
+                $newAssigneeIds = $this->onlyMembers($targetHouse, $validated['assigned_to_ids'] ?? []);
                 $updateData['assigned_to'] = $newAssigneeIds[0] ?? null;
             } elseif (array_key_exists('assigned_to', $validated)) {
-                $newAssigneeIds = !empty($validated['assigned_to']) ? [(int) $validated['assigned_to']] : [];
-                $updateData['assigned_to'] = $validated['assigned_to'];
+                $newAssigneeIds = !empty($validated['assigned_to']) ? $this->onlyMembers($targetHouse, [$validated['assigned_to']]) : [];
+                $updateData['assigned_to'] = $newAssigneeIds[0] ?? null;
             }
 
             $task->update($updateData);
 
-            $houseName = House::where('id', $task->house_id)->value('name') ?? 'Espaço';
+            $houseName = $targetHouse->name;
 
-            if (array_key_exists('mentioned_user_ids', $validated) && method_exists($task, 'mentionedUsers')) {
-                $newMentions = $validated['mentioned_user_ids'] ?? [];
+            if (array_key_exists('mentioned_user_ids', $validated)) {
+                $newMentions = $this->onlyMembers($targetHouse, $validated['mentioned_user_ids'] ?? []);
                 $task->mentionedUsers()->sync($newMentions);
                 foreach ($newMentions as $mentionedId) {
                     if ((int) $mentionedId === (int) $user->id) continue;
@@ -764,8 +785,12 @@ class AiAssistentController extends Controller
         }
 
         if ($validated['action'] === 'send_space_invite') {
+            $targetId = (int) ($validated['target_id'] ?? 0);
+            abort_if($targetId === (int) $user->id, 422, 'Você não pode convidar a si mesmo.');
+
             $house = House::findOrFail($validated['house_id']);
-            $targetId = (int) $validated['target_id'];
+            Gate::authorize('interact', $house);
+            abort_if(!User::whereKey($targetId)->exists(), 404, 'Usuário não encontrado.');
 
             if (!$house->members()->where('users.id', $targetId)->exists()) {
                 DB::table('space_invitations')->updateOrInsert(
@@ -833,19 +858,33 @@ class AiAssistentController extends Controller
             return;
         }
 
-        DB::table('notifications')->insert([
-            'id'              => (string) Str::uuid(),
-            'type'            => 'App\\Notifications\\SocialNotification',
-            'notifiable_type' => 'App\\Models\\User',
-            'notifiable_id'   => $targetUserId,
-            'data'            => json_encode([
-                'house_name' => $contextName,
-                'message'    => $message,
-                'url'        => $url,
-            ]),
-            'created_at'      => now(),
-            'updated_at'      => now(),
-        ]);
+        // Grava no banco e dispara WebPush; falha de push não pode derrubar a ação do usuário.
+        try {
+            $target->notify(new SocialNotification($contextName, $message, $url));
+        } catch (\Throwable $e) {
+            report($e);
+        }
+    }
+
+    /**
+     * Mantém apenas os IDs que são participantes do espaço, preservando a ordem recebida.
+     *
+     * @return array<int, int>
+     */
+    private function onlyMembers(House $house, array $ids): array
+    {
+        $ids = array_values(array_unique(array_map('intval', $ids)));
+        if (empty($ids)) {
+            return [];
+        }
+
+        $memberIds = $house->members()
+            ->whereIn('users.id', $ids)
+            ->pluck('users.id')
+            ->map(fn($id) => (int) $id)
+            ->all();
+
+        return array_values(array_filter($ids, fn($id) => in_array($id, $memberIds, true)));
     }
 
     public function userProfile(Request $request, User $target)
