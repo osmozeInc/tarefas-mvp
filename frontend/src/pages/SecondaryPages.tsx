@@ -27,6 +27,8 @@ import { useNavigate } from 'react-router-dom';
 import { SpaceIcon } from '../components/SpaceIcon';
 import { useLockBodyScroll } from '../components/BottomSheetModal';
 import { useAuth, THEME_OPTIONS, applyThemeColor } from '../contexts/AuthContext';
+import { usePushPermission } from '../hooks/usePushPermission';
+import { enablePush, type PushStatus, type PushUnavailableReason } from '../services/push';
 
 // Utilitário para comprimir foto em 256x256 WebP (~10KB) antes de salvar no banco
 function compressImageToDataUrl(file: File): Promise<string> {
@@ -1139,9 +1141,43 @@ export const FriendsPage: React.FC = () => {
 };
 
 /* ==================== 4. PÁGINA DE CONFIGURAÇÕES ==================== */
+const PUSH_STATUS_BADGE: Record<PushStatus, { label: string; className: string }> = {
+  granted: { label: 'Ativo', className: 'bg-emerald-50 text-emerald-700' },
+  default: { label: 'Pendente', className: 'bg-amber-50 text-amber-700' },
+  denied: { label: 'Bloqueado', className: 'bg-red-50 text-red-600' },
+  unsupported: { label: 'Indisponível', className: 'bg-slate-100 text-slate-500' },
+};
+
+const PUSH_UNAVAILABLE_HINT: Record<Exclude<PushUnavailableReason, null>, string> = {
+  insecure:
+    'Notificações exigem HTTPS. Pelo IP da rede local (http://) o navegador não as oferece; use localhost ou o endereço publicado.',
+  'ios-browser':
+    'No iPhone/iPad, adicione o app à Tela de Início (Compartilhar → Adicionar à Tela de Início) e abra por lá para ativar.',
+  browser: 'Este navegador não suporta notificações push.',
+};
+
+function pushHint(
+  status: PushStatus,
+  reason: PushUnavailableReason,
+  subscribed: boolean | null,
+  accountEnabled: boolean
+): string {
+  if (status === 'unsupported') return PUSH_UNAVAILABLE_HINT[reason ?? 'browser'];
+  if (status === 'denied') {
+    return 'Você bloqueou as notificações deste site. Para liberar: toque no cadeado (ou ⋮ → Configurações do site) → Notificações → Permitir. No app instalado, use os ajustes de notificação do sistema.';
+  }
+  if (status === 'default') return 'O navegador ainda não perguntou. Toque em "Ativar neste aparelho".';
+  if (!accountEnabled) return 'Permitido no aparelho, mas os alertas estão silenciados na sua conta.';
+  if (subscribed === false) {
+    return 'Permissão concedida, mas este aparelho ainda não está inscrito. Toque em "Sincronizar".';
+  }
+  return 'Este aparelho recebe alertas de tarefas, menções e solicitações.';
+}
+
 export const SettingsPage: React.FC = () => {
-  const { user, setUser, logout, subscribeToPush } = useAuth();
+  const { user, setUser, logout } = useAuth();
   const navigate = useNavigate();
+  const push = usePushPermission();
 
   const [themeColor, setThemeColor] = useState(
     user?.theme_color || localStorage.getItem('jarvis_theme') || 'orange'
@@ -1164,22 +1200,38 @@ export const SettingsPage: React.FC = () => {
     }
   };
 
+  const flashStatus = (msg: string) => {
+    setStatusMsg(msg);
+    setTimeout(() => setStatusMsg(''), 2500);
+  };
+
   const handleToggleNotifications = async (enabled: boolean) => {
+    // A permissão precisa ser pedida ainda dentro do gesto do clique, antes de qualquer await
+    const permissionRequest = enabled ? enablePush() : null;
     setNotificationsEnabled(enabled);
     try {
       const { data } = await api.put('/user', { notifications_enabled: enabled });
       setUser(data);
-      if (enabled) {
-        await subscribeToPush();
-      }
-      setStatusMsg(
-        enabled ? 'Notificações ativadas!' : 'Notificações silenciadas.'
-      );
-      setTimeout(() => setStatusMsg(''), 2500);
+      const result = permissionRequest ? await permissionRequest : null;
+      if (!enabled) flashStatus('Notificações silenciadas.');
+      else if (result?.subscribed) flashStatus('Notificações ativadas neste aparelho!');
+      else flashStatus('Alertas ativados na sua conta.');
     } catch {
-      // Silencioso
+      setNotificationsEnabled(!enabled);
+    } finally {
+      push.refresh();
     }
   };
+
+  const handleEnableDevice = async () => {
+    const result = await enablePush();
+    push.refresh();
+    if (result.subscribed) flashStatus('Aparelho sincronizado para notificações!');
+  };
+
+  const pushBadge = PUSH_STATUS_BADGE[push.status];
+  const canEnableDevice =
+    notificationsEnabled && (push.status === 'default' || push.status === 'granted');
 
   return (
     <div className="space-y-4 p-4 pb-24">
@@ -1242,13 +1294,28 @@ export const SettingsPage: React.FC = () => {
           />
         </label>
 
-        {notificationsEnabled && (
+        <div className="space-y-1.5 rounded-xl border border-slate-100 p-3">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-semibold text-slate-800">Neste aparelho</p>
+            <span
+              className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${pushBadge.className}`}
+            >
+              {pushBadge.label}
+            </span>
+          </div>
+          <p className="text-[11px] leading-snug text-slate-500">
+            {pushHint(push.status, push.reason, push.subscribed, notificationsEnabled)}
+          </p>
+        </div>
+
+        {canEnableDevice && (
           <button
             type="button"
-            onClick={() => handleToggleNotifications(true)}
+            onClick={handleEnableDevice}
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-50 py-2.5 text-xs font-semibold text-indigo-700 active:bg-indigo-100"
           >
-            <ShieldCheck className="h-4 w-4" /> Sincronizar Web Push neste Aparelho
+            <ShieldCheck className="h-4 w-4" />
+            {push.status === 'default' ? 'Ativar neste aparelho' : 'Sincronizar'}
           </button>
         )}
       </div>

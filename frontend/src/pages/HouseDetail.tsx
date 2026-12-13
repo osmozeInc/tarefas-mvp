@@ -42,6 +42,7 @@ import api from '../services/api';
 import { cache } from '../services/cache';
 import { useAuth } from '../contexts/AuthContext';
 import { ItemModal } from '../components/ItemModal';
+import { DefaultRoleSelector, type JoinRole } from '../components/DefaultRoleSelector';
 import { HouseDetailSkeleton } from '../components/Skeletons';
 import { useLockBodyScroll } from '../components/BottomSheetModal';
 import { MemberProfileModal } from '../components/MemberProfileModal';
@@ -82,12 +83,13 @@ export const HouseDetail: React.FC = () => {
   const [completingTask, setCompletingTask] = useState<any>(null);
   const [completionNote, setCompletionNote] = useState('');
 
-  // Edição completa do Espaço (Nome, Descrição, Ícone e Participantes)
+  // Edição do Espaço (Nome, Descrição, Ícone e papel padrão de quem entra)
   const [houseName, setHouseName] = useState('');
   const [houseDesc, setHouseDesc] = useState('');
   const [houseIcon, setHouseIcon] = useState('folder');
-  const [selectedMemberIds, setSelectedMemberIds] = useState<number[]>([]);
+  const [houseDefaultRole, setHouseDefaultRole] = useState<JoinRole>('resident');
   const [savingHouse, setSavingHouse] = useState(false);
+  const [regeneratingCode, setRegeneratingCode] = useState(false);
 
   // Dashboard: Perfil do participante, seções recolhíveis e convite de amigos com confirmação
   const [selectedMember, setSelectedMember] = useState<any | null>(null);
@@ -112,9 +114,7 @@ export const HouseDetail: React.FC = () => {
     setHouseName(houseData.name || '');
     setHouseDesc(houseData.description || '');
     setHouseIcon(normalizeIconKey(houseData.icon));
-    setSelectedMemberIds(
-      houseData.members ? houseData.members.map((m: any) => m.id) : []
-    );
+    setHouseDefaultRole(houseData.default_role === 'guest' ? 'guest' : 'resident');
   };
 
   // Respostas de um espaço anterior (troca rápida de rota) não podem sobrescrever o atual
@@ -369,11 +369,33 @@ export const HouseDetail: React.FC = () => {
         name: houseName.trim(),
         description: houseDesc.trim() || null,
         icon: houseIcon,
-        member_ids: selectedMemberIds,
+        // member_ids não é enviado: a lista local é uma foto do carregamento e removeria
+        // quem entrou pelo código nesse meio-tempo. Participantes são geridos à parte.
+        default_role: houseDefaultRole,
       });
       await loadData(true);
     } finally {
       setSavingHouse(false);
+    }
+  };
+
+  const handleRegenerateCode = async () => {
+    if (!window.confirm('Gerar um novo código? O código atual deixa de funcionar imediatamente.')) return;
+    setRegeneratingCode(true);
+    try {
+      const { data } = await api.post('/hub/action', {
+        action: 'regenerate_invite_code',
+        house_id: Number(id),
+      });
+      const newCode = data?.house?.invite_code;
+      if (newCode) setHouse((prev: any) => (prev ? { ...prev, invite_code: newCode } : prev));
+      setDashboardMsg('Novo código gerado. O anterior não funciona mais.');
+      setTimeout(() => setDashboardMsg(''), 3000);
+      loadData();
+    } catch (err: any) {
+      window.alert(err.response?.data?.message || 'Não foi possível gerar um novo código.');
+    } finally {
+      setRegeneratingCode(false);
     }
   };
 
@@ -807,19 +829,21 @@ export const HouseDetail: React.FC = () => {
                   </p>
                 </div>
 
-                <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
-                  <span className="font-mono text-base font-bold tracking-wider text-slate-900">
-                    {house.invite_code}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={copyInviteCode}
-                    className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white"
-                  >
-                    {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                    {copied ? 'Copiado!' : 'Copiar'}
-                  </button>
-                </div>
+                {house.invite_code && (
+                  <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
+                    <span className="font-mono text-base font-bold tracking-wider text-slate-900">
+                      {house.invite_code}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={copyInviteCode}
+                      className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white"
+                    >
+                      {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                      {copied ? 'Copiado!' : 'Copiar'}
+                    </button>
+                  </div>
+                )}
 
                 <button
                   type="button"
@@ -961,28 +985,44 @@ export const HouseDetail: React.FC = () => {
             </div>
           )}
 
-          <div className="flex items-center justify-between rounded-2xl bg-white p-4 shadow-2xs">
-            <div>
-              <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                Código do Espaço
-              </p>
-              <p className="mt-0.5 text-xs text-slate-500">
-                Compartilhe para convidar participantes
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={copyInviteCode}
-              className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs font-bold text-slate-800 active:bg-slate-100"
-            >
-              #{house.invite_code}
-              {copied ? (
-                <Check className="h-3.5 w-3.5 text-emerald-600" />
-              ) : (
-                <Copy className="h-3.5 w-3.5 text-slate-400" />
+          {/* Visitantes não recebem o código: poderiam entrar com outra conta como participante */}
+          {canInteract && house.invite_code && (
+            <div className="rounded-2xl bg-white p-4 shadow-2xs">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                    Código do Espaço
+                  </p>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Quem entrar será {house.default_role === 'guest' ? 'Visitante' : 'Participante'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={copyInviteCode}
+                  className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs font-bold text-slate-800 active:bg-slate-100"
+                >
+                  #{house.invite_code}
+                  {copied ? (
+                    <Check className="h-3.5 w-3.5 text-emerald-600" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5 text-slate-400" />
+                  )}
+                </button>
+              </div>
+              {isOwner && (
+                <button
+                  type="button"
+                  onClick={handleRegenerateCode}
+                  disabled={regeneratingCode}
+                  className="mt-3 flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 hover:text-indigo-600 disabled:opacity-60"
+                >
+                  <RefreshCw className={`h-3 w-3 ${regeneratingCode ? 'animate-spin' : ''}`} />
+                  Gerar novo código
+                </button>
               )}
-            </button>
-          </div>
+            </div>
+          )}
 
           <div className="rounded-2xl bg-white p-4 shadow-2xs">
             <div className="flex items-center justify-between text-xs font-semibold">
@@ -1191,6 +1231,8 @@ export const HouseDetail: React.FC = () => {
                       className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
                     />
                   </div>
+
+                  <DefaultRoleSelector value={houseDefaultRole} onChange={setHouseDefaultRole} />
 
                   {/* ADICIONAR AMIGOS AO ESPAÇO */}
                   <div className="space-y-2 border-t border-slate-100 pt-3">

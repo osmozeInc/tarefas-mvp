@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import api from '../services/api';
+import { syncPushSubscription } from '../services/push';
 
 export interface User {
   id: number;
@@ -35,43 +36,13 @@ interface AuthContextData {
   loading: boolean;
   login: (token: string, userData: User) => void;
   logout: () => Promise<void>;
-  subscribeToPush: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextData>({} as AuthContextData);
 
-function urlBase64ToUint8Array(base64String: string) {
-  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
-  const rawData = window.atob(base64);
-  return Uint8Array.from([...rawData].map((char) => char.charCodeAt(0)));
-}
-
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
-
-  const subscribeToPush = async () => {
-    if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
-
-    try {
-      const registration = await navigator.serviceWorker.register('/service-worker.js');
-      const permission = await Notification.requestPermission();
-      if (permission !== 'granted') return;
-
-      const { data } = await api.get('/vapid-public-key');
-      if (!data.key) return;
-
-      const subscription = await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(data.key),
-      });
-
-      await api.post('/push-subscriptions', subscription.toJSON());
-    } catch (err) {
-      console.warn('Não foi possível registar o WebPush:', err);
-    }
-  };
 
   useEffect(() => {
     applyThemeColor(localStorage.getItem('jarvis_theme') || 'orange');
@@ -87,8 +58,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       .then((res) => {
         setUser(res.data);
         applyThemeColor(res.data.theme_color || 'orange');
+        // Só reinscreve se a permissão já foi dada: pedir sem clique é ignorado
+        // (iOS/Firefox) ou faz o Chrome bloquear de vez.
         if (res.data.notifications_enabled !== false) {
-          subscribeToPush();
+          syncPushSubscription();
         }
       })
       .catch(() => localStorage.removeItem('pwa_token'))
@@ -100,7 +73,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(userData);
     applyThemeColor(userData.theme_color || 'orange');
     if (userData.notifications_enabled !== false) {
-      subscribeToPush();
+      syncPushSubscription();
     }
   };
 
@@ -115,7 +88,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   return (
     <AuthContext.Provider
-      value={{ user, setUser, loading, login, logout, subscribeToPush }}
+      value={{ user, setUser, loading, login, logout }}
     >
       {children}
     </AuthContext.Provider>

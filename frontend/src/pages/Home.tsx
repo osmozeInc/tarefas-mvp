@@ -8,13 +8,15 @@ import { useNavigate } from 'react-router-dom';
 import { cache } from '../services/cache';
 import api from '../services/api';
 import { fetchHubState } from '../services/hubState';
+import { DefaultRoleSelector, type JoinRole } from '../components/DefaultRoleSelector';
 
 interface House {
   id: number;
   name: string;
   description: string | null;
   icon?: string | null;
-  invite_code: string;
+  // Ausente quando o usuário é Visitante: o backend não expõe o código
+  invite_code?: string;
   members_count: number;
   pending_tasks_count: number;
   members?: { id: number; name: string; email: string }[];
@@ -35,6 +37,7 @@ export const Home: React.FC = () => {
   const [description, setDescription] = useState('');
   const [icon, setIcon] = useState('folder');
   const [selectedMemberIds, setSelectedMemberIds] = useState<number[]>([]);
+  const [defaultRole, setDefaultRole] = useState<JoinRole>('resident');
 
   const [inviteCode, setInviteCode] = useState('');
   const [notifyEntry, setNotifyEntry] = useState(true);
@@ -192,6 +195,7 @@ export const Home: React.FC = () => {
     setDescription('');
     setIcon('folder');
     setSelectedMemberIds([]);
+    setDefaultRole('resident');
     setInviteCode('');
     setNotifyEntry(true);
     setModalTab('create');
@@ -212,6 +216,7 @@ export const Home: React.FC = () => {
           description: description.trim() || null,
           icon,
           member_ids: selectedMemberIds,
+          default_role: defaultRole,
         });
       } else {
         await api.post('/hub/action', {
@@ -314,7 +319,9 @@ export const Home: React.FC = () => {
                   <span className="flex items-center gap-1 font-medium text-amber-600">
                     <CheckSquare className="h-3.5 w-3.5" /> {house.pending_tasks_count} pendentes
                   </span>
-                  <span className="font-mono text-[11px] text-slate-400">#{house.invite_code}</span>
+                  {house.invite_code && (
+                    <span className="font-mono text-[11px] text-slate-400">#{house.invite_code}</span>
+                  )}
                 </div>
               </div>
             );
@@ -429,6 +436,8 @@ export const Home: React.FC = () => {
                   className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs focus:border-indigo-600 focus:outline-none"
                 />
               </div>
+
+              <DefaultRoleSelector value={defaultRole} onChange={setDefaultRole} />
 
               <div>
                 <label className="mb-1.5 block text-[11px] font-medium text-slate-500">

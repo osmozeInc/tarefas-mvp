@@ -6,11 +6,11 @@ use App\Models\User;
 use App\Models\Task;
 use App\Models\House;
 use App\Notifications\SocialNotification;
-use Illuminate\Support\Str;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 
 class AiAssistentController extends Controller
 {
@@ -24,7 +24,13 @@ class AiAssistentController extends Controller
                 'members',
                 'tasks as pending_tasks_count' => fn($q) => $q->whereNull('completed_at')->actionable()
             ])
-            ->get();
+            ->get()
+            ->each(function (House $house) {
+                // Visitante não recebe o código: com ele poderia entrar de novo por outra conta
+                if ($house->pivot?->role === 'guest') {
+                    $house->makeHidden('invite_code');
+                }
+            });
 
         $houseIds = $houses->pluck('id');
         $housesById = $houses->keyBy('id');
@@ -59,7 +65,7 @@ class AiAssistentController extends Controller
     public function action(Request $request)
     {
         $validated = $request->validate([
-            'action'             => 'required|in:create,update,complete,uncomplete,start_progress,stop_progress,mark_notified,delete,create_space,update_space,join_space,reorder_spaces',
+            'action'             => 'required|in:create,update,complete,uncomplete,start_progress,stop_progress,mark_notified,delete,create_space,update_space,join_space,reorder_spaces,regenerate_invite_code',
             'task_id'            => 'nullable|integer|exists:tasks,id',
             'house_id'           => 'nullable|integer|exists:houses,id',
             'context_type'       => 'nullable|string',
@@ -87,6 +93,7 @@ class AiAssistentController extends Controller
             'invite_code'        => 'nullable|string|max:20',
             'notify_entry'       => 'nullable|boolean',
             'client_date'        => 'nullable|date_format:Y-m-d',
+            'default_role'       => ['nullable', Rule::in(House::JOINABLE_ROLES)],
         ]);
 
         $user = $request->user();
@@ -115,6 +122,9 @@ class AiAssistentController extends Controller
             $house->description = array_key_exists('description', $validated) ? $validated['description'] : $house->description;
             if (!empty($validated['icon'])) {
                 $house->icon = $validated['icon'];
+            }
+            if (!empty($validated['default_role'])) {
+                $house->default_role = $validated['default_role'];
             }
             $house->save();
 
@@ -150,6 +160,17 @@ class AiAssistentController extends Controller
             ]);
         }
 
+        // GERAR NOVO CÓDIGO DE CONVITE (o anterior deixa de valer; o espaço mantém o mesmo id)
+        if ($validated['action'] === 'regenerate_invite_code') {
+            $house = House::findOrFail($validated['house_id'] ?? null);
+            Gate::authorize('manage', $house);
+
+            $house->invite_code = House::generateInviteCode();
+            $house->save();
+
+            return response()->json(['status' => 'invite_code_regenerated', 'house' => $house]);
+        }
+
         // CRIAR NOVO ESPAÇO
         if ($validated['action'] === 'create_space') {
             $nextPos = ((int) DB::table('house_user')->where('user_id', $user->id)->max('position')) + 1;
@@ -158,7 +179,7 @@ class AiAssistentController extends Controller
             $house->name = $validated['name'];
             $house->description = $validated['description'] ?? null;
             $house->icon = $validated['icon'] ?? 'folder';
-            $house->invite_code = strtoupper(Str::random(8));
+            $house->default_role = $validated['default_role'] ?? 'resident';
             $house->save();
 
             $house->members()->attach($user->id, ['role' => 'owner', 'position' => $nextPos]);
@@ -194,7 +215,7 @@ class AiAssistentController extends Controller
 
             if (!$house->members->contains('id', $user->id)) {
                 $nextPos = ((int) DB::table('house_user')->where('user_id', $user->id)->max('position')) + 1;
-                $house->members()->attach($user->id, ['role' => 'resident', 'position' => $nextPos]);
+                $house->members()->attach($user->id, ['role' => $house->joinRole(), 'position' => $nextPos]);
 
                 if (!empty($validated['notify_entry'])) {
                     foreach ($house->members as $member) {
@@ -506,7 +527,6 @@ class AiAssistentController extends Controller
         $house->name = 'Pessoal';
         $house->description = 'Meu espaço individual';
         $house->icon = 'user';
-        $house->invite_code = strtoupper(Str::random(8));
         $house->save();
         $house->members()->attach($user->id, ['role' => 'owner']);
 
@@ -754,7 +774,9 @@ class AiAssistentController extends Controller
             if ($validated['decision'] === 'accept') {
                 $house = House::find($inv->house_id);
                 if ($house && !$house->members()->where('users.id', $user->id)->exists()) {
-                    $house->members()->attach($user->id, ['role' => 'resident']);
+                    // Convite aceito segue o papel padrão do espaço (mesma regra da entrada por código)
+                    $nextPos = ((int) DB::table('house_user')->where('user_id', $user->id)->max('position')) + 1;
+                    $house->members()->attach($user->id, ['role' => $house->joinRole(), 'position' => $nextPos]);
                 }
                 DB::table('space_invitations')->where('id', $inv->id)->delete();
             } else {

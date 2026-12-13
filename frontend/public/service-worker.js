@@ -14,15 +14,15 @@ self.addEventListener('push', (event) => {
   const title = payload.title || 'Nova Notificação';
   const options = {
     body: payload.body || '',
-    icon: '/vite.svg',
-    badge: '/vite.svg',
+    icon: '/icon-192.png',
+    badge: '/icon-192.png',
     data: payload.data || { url: '/' },
   };
 
   event.waitUntil(self.registration.showNotification(title, options));
 });
 
-// Abre a residência correspondente ao tocar na notificação no telemóvel
+// Abre o espaço correspondente ao tocar na notificação
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const targetUrl = event.notification.data?.url || '/';

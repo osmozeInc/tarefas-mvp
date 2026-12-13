@@ -7,6 +7,7 @@ use App\Models\Task;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use RuntimeException;
 use Tests\TestCase;
@@ -135,5 +136,123 @@ class SpaceSettingsTest extends TestCase
         $this->complete($task)->assertOk();
 
         $this->assertSame(2, Task::count());
+    }
+
+    // ---- papel padrão na entrada ----
+
+    private function roleOf(User $user): ?string
+    {
+        return $this->house->members()->where('users.id', $user->id)->first()?->pivot->role;
+    }
+
+    public function test_join_by_code_uses_space_default_role(): void
+    {
+        $newcomer = User::factory()->create();
+        Sanctum::actingAs($newcomer);
+        $this->postJson('/api/hub/action', ['action' => 'join_space', 'invite_code' => $this->house->invite_code])->assertOk();
+        $this->assertSame('resident', $this->roleOf($newcomer));
+
+        $this->house->update(['default_role' => 'guest']);
+        $visitor = User::factory()->create();
+        Sanctum::actingAs($visitor);
+        $this->postJson('/api/hub/action', ['action' => 'join_space', 'invite_code' => strtolower($this->house->invite_code)])->assertOk();
+        $this->assertSame('guest', $this->roleOf($visitor));
+
+        // Rota REST de entrada segue a mesma regra
+        $restVisitor = User::factory()->create();
+        Sanctum::actingAs($restVisitor);
+        $this->postJson('/api/houses/join', ['invite_code' => $this->house->invite_code])->assertOk();
+        $this->assertSame('guest', $this->roleOf($restVisitor));
+    }
+
+    public function test_accepted_invite_uses_space_default_role(): void
+    {
+        $this->house->update(['default_role' => 'guest']);
+        $friend = User::factory()->create();
+
+        Sanctum::actingAs($this->resident);
+        $this->postJson('/api/social/action', [
+            'action' => 'send_space_invite',
+            'house_id' => $this->house->id,
+            'target_id' => $friend->id,
+        ])->assertOk();
+
+        $inviteId = DB::table('space_invitations')->where('invitee_id', $friend->id)->value('id');
+        Sanctum::actingAs($friend);
+        $this->postJson('/api/social/action', [
+            'action' => 'respond_space_invite',
+            'request_id' => $inviteId,
+            'decision' => 'accept',
+        ])->assertOk();
+
+        $this->assertSame('guest', $this->roleOf($friend));
+    }
+
+    public function test_default_role_is_configurable_but_never_owner(): void
+    {
+        Sanctum::actingAs($this->owner);
+
+        $created = $this->postJson('/api/hub/action', [
+            'action' => 'create_space',
+            'name' => 'Visitantes por padrão',
+            'default_role' => 'guest',
+        ])->assertCreated();
+        $this->assertSame('guest', House::findOrFail($created->json('house.id'))->default_role);
+
+        $this->postJson('/api/hub/action', ['action' => 'create_space', 'name' => 'X', 'default_role' => 'owner'])
+            ->assertUnprocessable();
+
+        $this->postJson('/api/hub/action', [
+            'action' => 'update_space',
+            'house_id' => $this->house->id,
+            'default_role' => 'owner',
+        ])->assertUnprocessable();
+
+        $this->postJson('/api/hub/action', [
+            'action' => 'update_space',
+            'house_id' => $this->house->id,
+            'default_role' => 'guest',
+        ])->assertOk();
+        $this->assertSame('guest', $this->house->fresh()->default_role);
+        $this->assertSame(2, $this->house->members()->count());
+    }
+
+    // ---- código de convite ----
+
+    public function test_only_owner_regenerates_invite_code_and_old_code_stops_working(): void
+    {
+        $oldCode = $this->house->invite_code;
+
+        Sanctum::actingAs($this->resident);
+        $this->postJson('/api/hub/action', ['action' => 'regenerate_invite_code', 'house_id' => $this->house->id])
+            ->assertForbidden();
+
+        Sanctum::actingAs($this->owner);
+        $newCode = $this->postJson('/api/hub/action', ['action' => 'regenerate_invite_code', 'house_id' => $this->house->id])
+            ->assertOk()
+            ->assertJsonPath('house.id', $this->house->id)
+            ->json('house.invite_code');
+
+        $this->assertNotSame($oldCode, $newCode);
+        $this->assertMatchesRegularExpression('/^[A-HJKMNP-Z2-9]{8}$/', $newCode);
+
+        Sanctum::actingAs(User::factory()->create());
+        $this->postJson('/api/hub/action', ['action' => 'join_space', 'invite_code' => $oldCode])->assertNotFound();
+        $this->postJson('/api/hub/action', ['action' => 'join_space', 'invite_code' => $newCode])->assertOk();
+    }
+
+    public function test_guests_do_not_receive_the_invite_code(): void
+    {
+        $guest = User::factory()->create();
+        $this->house->members()->attach($guest->id, ['role' => 'guest']);
+
+        Sanctum::actingAs($guest);
+        $this->getJson('/api/hub/state')->assertOk()->assertJsonMissingPath('spaces.0.invite_code');
+        $this->getJson("/api/houses/{$this->house->id}")->assertOk()->assertJsonMissingPath('invite_code');
+        $this->getJson('/api/houses')->assertOk()->assertJsonMissingPath('0.invite_code');
+
+        Sanctum::actingAs($this->resident);
+        $this->getJson('/api/hub/state')->assertOk()->assertJsonPath('spaces.0.invite_code', $this->house->invite_code);
+        $this->getJson("/api/houses/{$this->house->id}")->assertOk()->assertJsonPath('invite_code', $this->house->invite_code);
     }
 }

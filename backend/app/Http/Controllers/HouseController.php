@@ -8,6 +8,7 @@ use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Enum;
 
 class HouseController extends Controller
@@ -20,7 +21,10 @@ class HouseController extends Controller
                 'members',
                 'tasks as pending_tasks_count' => fn ($q) => $q->whereNull('completed_at')->actionable(),
             ])
-            ->get();
+            ->get()
+            ->each(fn (House $house) => $house->pivot?->role === HouseRole::GUEST->value
+                ? $house->makeHidden('invite_code')
+                : null);
 
         return response()->json($houses);
     }
@@ -30,6 +34,7 @@ class HouseController extends Controller
         $data = $request->validate([
             'name' => 'required|string|max:120',
             'description' => 'nullable|string|max:255',
+            'default_role' => ['sometimes', Rule::in(House::JOINABLE_ROLES)],
         ]);
 
         $house = House::create($data);
@@ -38,9 +43,15 @@ class HouseController extends Controller
         return response()->json($house->load('members'), 201);
     }
 
-    public function show(House $house): JsonResponse
+    public function show(Request $request, House $house): JsonResponse
     {
         Gate::authorize('view', $house);
+
+        // Visitante não recebe o código: com ele poderia entrar de novo por outra conta
+        if ($house->getUserRole($request->user()) === HouseRole::GUEST) {
+            $house->makeHidden('invite_code');
+        }
+
         return response()->json($house->load('members'));
     }
 
@@ -51,6 +62,7 @@ class HouseController extends Controller
         $data = $request->validate([
             'name' => 'required|string|max:120',
             'description' => 'nullable|string|max:255',
+            'default_role' => ['sometimes', Rule::in(House::JOINABLE_ROLES)],
         ]);
 
         $house->update($data);
@@ -76,7 +88,7 @@ class HouseController extends Controller
 
         // Só entra quem ainda não é membro: reentrar nunca altera o papel atual
         if (! $house->members()->where('users.id', $request->user()->id)->exists()) {
-            $house->members()->attach($request->user()->id, ['role' => HouseRole::RESIDENT->value]);
+            $house->members()->attach($request->user()->id, ['role' => $house->joinRole()]);
         }
 
         return response()->json($house);

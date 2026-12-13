@@ -21,6 +21,7 @@ import { SpaceIcon } from '../components/SpaceIcon';
 import { MeuPainelSkeleton } from '../components/Skeletons';
 import { useLockBodyScroll } from '../components/BottomSheetModal';
 import { SpeedDial } from '../components/SpeedDial';
+import { PushBanner } from '../components/PushBanner';
 import {
   buildStatusPatch,
   isActionableTask,
@@ -244,6 +245,8 @@ export const MeuDia: React.FC = () => {
           </p>
         </div>
       </header>
+
+      <PushBanner />
 
       {/* ATALHOS DOS ESPAÇOS */}
       {panelState?.spaces?.length > 0 && (
