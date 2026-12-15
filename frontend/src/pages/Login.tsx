@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
+import { BrandMark } from '../components/BrandMark';
 import { PasswordInput } from '../components/PasswordInput';
-import { useAuth, THEME_OPTIONS, applyThemeColor } from '../contexts/AuthContext';
+import { useAuth, THEME_OPTIONS, DEFAULT_THEME, applyThemeColor } from '../contexts/AuthContext';
 
 export const Login: React.FC = () => {
   const [isRegister, setIsRegister] = useState(false);
@@ -11,7 +12,7 @@ export const Login: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [passwordConfirmation, setPasswordConfirmation] = useState('');
-  const [themeColor, setThemeColor] = useState('orange');
+  const [themeColor, setThemeColor] = useState(DEFAULT_THEME);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -70,7 +71,13 @@ export const Login: React.FC = () => {
   return (
     <div className="flex min-h-dvh flex-col justify-center bg-slate-100 p-6">
       <div className="mx-auto w-full max-w-sm rounded-3xl bg-white p-6 shadow-sm">
-        <h1 className="mb-1 text-2xl font-bold text-slate-900">Jarvis Hub</h1>
+        <div className="mb-4 flex items-center gap-3">
+          <BrandMark className="h-11 w-11 shrink-0" />
+          <div>
+            <h1 className="text-2xl font-bold leading-tight text-slate-900">CoLabTask</h1>
+            <p className="text-xs text-slate-500">Espaços e tarefas em equipe</p>
+          </div>
+        </div>
         <p className="mb-5 text-xs text-slate-500">
           {isRegister
             ? 'Preencha seus dados e escolha sua cor de preferência'
@@ -164,7 +171,7 @@ export const Login: React.FC = () => {
               <label className="mb-1.5 block text-[11px] font-medium text-slate-500">
                 Cor do tema
               </label>
-              <div className="grid grid-cols-6 gap-2">
+              <div className="grid grid-cols-7 gap-1.5">
                 {THEME_OPTIONS.map((t) => (
                   <button
                     key={t.id}
@@ -193,6 +200,8 @@ export const Login: React.FC = () => {
         <button
           type="button"
           onClick={() => {
+            // No cadastro, a tela já mostra a cor que será salva na conta
+            if (!isRegister) applyThemeColor(themeColor);
             setIsRegister(!isRegister);
             setError('');
           }}

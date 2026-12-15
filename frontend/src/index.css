@@ -37,8 +37,22 @@ textarea {
   font-size: 16px !important;
 }
 
-/* Cor Padrão do Sistema: Laranja (Orange) */
+/* Cor padrão do sistema: índigo da marca */
 :root,
+html[data-theme="indigo"] {
+  --color-indigo-50: #eef2ff;
+  --color-indigo-100: #e0e7ff;
+  --color-indigo-200: #c7d2fe;
+  --color-indigo-300: #a5b4fc;
+  --color-indigo-400: #818cf8;
+  --color-indigo-500: #6366f1;
+  --color-indigo-600: #4f46e5;
+  --color-indigo-700: #4338ca;
+  --color-indigo-800: #3730a3;
+  --color-indigo-900: #312e81;
+  --color-indigo-950: #1e1b4b;
+}
+
 html[data-theme="orange"] {
   --color-indigo-50: #fff7ed;
   --color-indigo-100: #ffedd5;
@@ -150,8 +164,8 @@ html[data-theme="slate"] {
   background: conic-gradient(
     from 0deg,
     transparent 0deg 210deg,
-    var(--color-indigo-400, #fb923c) 280deg,
-    var(--color-indigo-600, #ea580c) 360deg
+    var(--color-indigo-400) 280deg,
+    var(--color-indigo-600) 360deg
   );
   animation: border-spin 1.1s linear infinite;
   z-index: 0;

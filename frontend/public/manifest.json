@@ -1,24 +1,33 @@
 {
-  "short_name": "ColabTask",
-  "name": "ColabTask - Gestão inteligente de espaços, tarefas e rotina",
-  "description": "Gestão inteligente de espaços, tarefas e rotina",
+  "id": "/",
+  "name": "CoLabTask",
+  "short_name": "CoLabTask",
+  "description": "Espaços e tarefas em equipe",
+  "lang": "pt-BR",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#ffffff",
   "theme_color": "#ffffff",
-  "orientation": "portrait",
   "icons": [
     {
       "src": "/icon-192.png",
       "type": "image/png",
       "sizes": "192x192",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
       "src": "/icon-512.png",
       "type": "image/png",
       "sizes": "512x512",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512-maskable.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "maskable"
     }
   ]
 }

@@ -10,15 +10,7 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: false, // Usaremos o nosso service-worker.js dedicado para Web Push
-      manifest: {
-        name: 'Tarefas Residenciais MVP',
-        short_name: 'TarefasCasa',
-        description: 'Gestão de tarefas residenciais partilhadas',
-        theme_color: '#4f46e5',
-        background_color: '#f8fafc',
-        display: 'standalone',
-        orientation: 'portrait',
-      },
+      manifest: false, // O manifest é o public/manifest.json, ligado no index.html
     }),
   ],
   server: {

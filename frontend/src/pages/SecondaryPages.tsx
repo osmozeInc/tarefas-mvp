@@ -27,7 +27,7 @@ import { useNavigate } from 'react-router-dom';
 import { SpaceIcon } from '../components/SpaceIcon';
 import { PasswordInput } from '../components/PasswordInput';
 import { useLockBodyScroll } from '../components/BottomSheetModal';
-import { useAuth, THEME_OPTIONS, applyThemeColor } from '../contexts/AuthContext';
+import { useAuth, THEME_OPTIONS, DEFAULT_THEME, applyThemeColor } from '../contexts/AuthContext';
 import { usePushPermission } from '../hooks/usePushPermission';
 import { enablePush, type PushStatus, type PushUnavailableReason } from '../services/push';
 
@@ -555,7 +555,7 @@ export const ProfilePage: React.FC = () => {
                 <span className="block text-[11px] font-medium text-slate-500">
                   Tarefas Concluídas
                 </span>
-                <p className="mt-0.5 text-lg font-bold text-emerald-600">
+                <p className="mt-0.5 text-lg font-bold text-emerald-700">
                   {summary ? summary.completed_count : '—'}
                 </p>
               </div>
@@ -838,7 +838,7 @@ export const FriendsPage: React.FC = () => {
                 </div>
 
                 {u.friendship_status === 'accepted' ? (
-                  <span className="text-[11px] font-semibold text-emerald-600">Já é amigo</span>
+                  <span className="text-[11px] font-semibold text-emerald-700">Já é amigo</span>
                 ) : u.friendship_status === 'pending' ? (
                   <span className="rounded-lg bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-700">
                     Solicitado
@@ -1159,7 +1159,7 @@ export const SettingsPage: React.FC = () => {
   const push = usePushPermission();
 
   const [themeColor, setThemeColor] = useState(
-    user?.theme_color || localStorage.getItem('jarvis_theme') || 'orange'
+    user?.theme_color || localStorage.getItem('jarvis_theme') || DEFAULT_THEME
   );
   const [notificationsEnabled, setNotificationsEnabled] = useState(
     user?.notifications_enabled ?? true

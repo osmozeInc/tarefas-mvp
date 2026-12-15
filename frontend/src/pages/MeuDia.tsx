@@ -21,6 +21,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { ItemModal } from '../components/ItemModal';
 import { SpaceIcon } from '../components/SpaceIcon';
 import { MeuPainelSkeleton } from '../components/Skeletons';
+import allCaughtUpUrl from '../assets/empty-all-caught-up.svg';
 import { useLockBodyScroll } from '../components/BottomSheetModal';
 import { SpeedDial } from '../components/SpeedDial';
 import { PushBanner } from '../components/PushBanner';
@@ -496,7 +497,12 @@ export const MeuDia: React.FC = () => {
 
       {sortedTasksByPriority.length === 0 && listsAndNotes.length === 0 && (
         <div className="rounded-2xl border border-dashed border-slate-200 bg-white/60 p-8 text-center">
-          <p className="text-sm font-semibold text-slate-700">Tudo limpo no seu painel!</p>
+          {writableSpaces.length > 0 && (
+            <img src={allCaughtUpUrl} alt="" className="mx-auto mb-2 h-28 w-auto" />
+          )}
+          <p className="text-sm font-semibold text-slate-700">
+            {writableSpaces.length > 0 ? 'Tudo em dia!' : 'Nada por aqui ainda'}
+          </p>
           <p className="mt-1 text-xs text-slate-400">
             {writableSpaces.length > 0
               ? 'Toque no botão + abaixo para criar tarefas, listas ou notas.'

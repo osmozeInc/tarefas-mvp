@@ -529,7 +529,7 @@ class AiAssistentController extends Controller
             'nickname'              => $validated['nickname'],
             'email'                 => $validated['email'],
             'password'              => Hash::make($validated['password']),
-            'theme_color'           => $validated['theme_color'] ?? 'orange',
+            'theme_color'           => $validated['theme_color'] ?? 'indigo',
             'notifications_enabled' => true,
         ]);
 

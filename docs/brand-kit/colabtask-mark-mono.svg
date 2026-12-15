@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" role="img" aria-label="Marca CoLabTask">
+  <!-- Uma cor só (badge de push, carimbos): mesma geometria do favicon, com o check afastado do C -->
+  <path d="M 19.9 5.3 A 9.5 9.5 0 1 0 19.9 18.7" stroke-width="2.8" stroke-linecap="round" />
+  <path d="M 9.2 12.2 L 12.1 15.1 L 17.4 9.6" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

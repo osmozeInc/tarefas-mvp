@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Ícone CoLabTask">
+  <defs>
+    <linearGradient id="colabtask-indigo-bg-full" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4F46E5" />
+      <stop offset="100%" stop-color="#3730A3" />
+    </linearGradient>
+  </defs>
+
+  <!-- Fundo até a borda: o sistema (Android maskable, iOS) aplica o próprio recorte -->
+  <rect width="512" height="512" fill="url(#colabtask-indigo-bg-full)" />
+
+  <path d="M 358 164 A 128 128 0 1 0 364 338" fill="none" stroke="#FFFFFF" stroke-width="34" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M 206 258 L 246 298 L 336 206" fill="none" stroke="#FFFFFF" stroke-width="34" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

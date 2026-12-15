@@ -14,7 +14,11 @@ export interface User {
   notifications_enabled?: boolean;
 }
 
+// Tema de contas novas e de aparelhos sem tema salvo
+export const DEFAULT_THEME = 'indigo';
+
 export const THEME_OPTIONS = [
+  { id: 'indigo', label: 'Índigo', hex: '#4f46e5' },
   { id: 'orange', label: 'Laranja', hex: '#ea580c' },
   { id: 'emerald', label: 'Esmeralda', hex: '#059669' },
   { id: 'blue', label: 'Azul', hex: '#2563eb' },
@@ -24,7 +28,7 @@ export const THEME_OPTIONS = [
 ];
 
 export function applyThemeColor(color?: string | null) {
-  const theme = color || localStorage.getItem('jarvis_theme') || 'orange';
+  const theme = color || localStorage.getItem('jarvis_theme') || DEFAULT_THEME;
   document.documentElement.setAttribute('data-theme', theme);
   localStorage.setItem('jarvis_theme', theme);
 }
@@ -44,8 +48,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    applyThemeColor(localStorage.getItem('jarvis_theme') || 'orange');
-
     const token = localStorage.getItem('pwa_token');
     if (!token) {
       setLoading(false);
@@ -56,7 +58,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       .get('/user')
       .then((res) => {
         setUser(res.data);
-        applyThemeColor(res.data.theme_color || 'orange');
+        applyThemeColor(res.data.theme_color);
         // Só reinscreve se a permissão já foi dada: pedir sem clique é ignorado
         // (iOS/Firefox) ou faz o Chrome bloquear de vez.
         if (res.data.notifications_enabled !== false) {
@@ -70,7 +72,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const login = (token: string, userData: User) => {
     localStorage.setItem('pwa_token', token);
     setUser(userData);
-    applyThemeColor(userData.theme_color || 'orange');
+    applyThemeColor(userData.theme_color);
     if (userData.notifications_enabled !== false) {
       syncPushSubscription();
     }
