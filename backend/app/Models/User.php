@@ -14,6 +14,8 @@ class User extends Authenticatable
 {
     use HasApiTokens, HasFactory, Notifiable, HasPushSubscriptions;
 
+    public const FONT_SIZES = ['compact', 'default', 'large'];
+
     protected $fillable = [
         'name',
         'nickname',
@@ -22,6 +24,7 @@ class User extends Authenticatable
         'status_text',
         'avatar',
         'theme_color',
+        'font_size',
         'notifications_enabled',
         'password',
     ];

@@ -482,6 +482,17 @@ class AiAssistentController extends Controller
             'email'       => 'required|email|unique:users,email',
             'password'    => 'required|string|min:6|confirmed',
             'theme_color' => 'nullable|string|max:20',
+            'font_size'   => ['nullable', Rule::in(User::FONT_SIZES)],
+        ], [
+            'name.required'      => 'Informe seu nome.',
+            'nickname.required'  => 'Informe um nome ou apelido.',
+            'nickname.max'       => 'O apelido pode ter até 60 caracteres.',
+            'email.required'     => 'Informe seu e-mail.',
+            'email.email'        => 'Informe um e-mail válido.',
+            'email.unique'       => 'Este e-mail já tem uma conta. Faça login ou use outro.',
+            'password.required'  => 'Crie uma senha.',
+            'password.min'       => 'A senha precisa ter pelo menos 6 caracteres.',
+            'password.confirmed' => 'A confirmação de senha não confere.',
         ]);
 
         $user = User::create([
@@ -490,6 +501,7 @@ class AiAssistentController extends Controller
             'email'                 => $validated['email'],
             'password'              => Hash::make($validated['password']),
             'theme_color'           => $validated['theme_color'] ?? 'indigo',
+            'font_size'             => $validated['font_size'] ?? null,
             'notifications_enabled' => true,
         ]);
 
@@ -520,6 +532,7 @@ class AiAssistentController extends Controller
             'status_text'           => 'nullable|string|max:100',
             'avatar'                => 'nullable|string',
             'theme_color'           => 'nullable|string|max:20',
+            'font_size'             => ['nullable', Rule::in(User::FONT_SIZES)],
             'notifications_enabled' => 'nullable|boolean',
             'password'              => 'nullable|string|min:6|confirmed',
         ]);

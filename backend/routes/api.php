@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\BugReportController;
 use App\Http\Controllers\ChatController;
 use App\Http\Controllers\HouseController;
 use App\Http\Controllers\TaskController;
@@ -33,6 +34,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/notifications', [AuthController::class, 'notifications']);
     Route::post('/notifications/read-all', [AuthController::class, 'markAllNotificationsRead']);
     Route::patch('/notifications/{id}/read', [AuthController::class, 'markNotificationRead']);
+
+    // Relatos de problema (Configurações): até 5 a cada 10 minutos por usuário
+    Route::post('/bug-reports', [BugReportController::class, 'store'])->middleware('throttle:5,10,bug-reports');
 
     // Histórico Global
     Route::get('/history', [TaskController::class, 'completedHistory']);
