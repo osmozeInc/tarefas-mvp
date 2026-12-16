@@ -229,7 +229,7 @@ class HubAuthorizationTest extends TestCase
 
     // ---- rotas do Hub ----
 
-    public function test_hub_state_has_no_briefing_and_legacy_routes_still_work(): void
+    public function test_hub_state_has_no_briefing_and_member_can_run_actions(): void
     {
         Sanctum::actingAs($this->resident);
 
@@ -238,17 +238,8 @@ class HubAuthorizationTest extends TestCase
             ->assertJsonMissingPath('briefing')
             ->assertJsonPath('spaces.0.id', $this->house->id);
 
-        $this->getJson('/api/jarvis/state')->assertOk();
-        $this->postJson('/api/jarvis/action', ['action' => 'start_progress', 'task_id' => $this->task->id])->assertOk();
-        $this->postJson('/api/jarvis/action', ['action' => 'delete', 'task_id' => $this->task->id])->assertOk();
-    }
-
-    public function test_jarvis_assistant_routes_were_removed(): void
-    {
-        Sanctum::actingAs($this->resident);
-
-        $this->postJson('/api/jarvis/voice', ['text' => 'anotar algo'])->assertNotFound();
-        $this->postJson('/api/jarvis/webhook-google', ['user_id' => $this->resident->id])->assertNotFound();
+        $this->postJson('/api/hub/action', ['action' => 'start_progress', 'task_id' => $this->task->id])->assertOk();
+        $this->postJson('/api/hub/action', ['action' => 'delete', 'task_id' => $this->task->id])->assertOk();
     }
 
     // ---- REST ----

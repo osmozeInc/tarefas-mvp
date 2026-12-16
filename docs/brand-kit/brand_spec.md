@@ -2,7 +2,7 @@
 
 ## Nome
 
-- Grafia única: **CoLabTask** (C, L e T maiúsculos). Não usar "ColabTask", "Colab Task" nem "Jarvis Hub".
+- Grafia única: **CoLabTask** (C, L e T maiúsculos). Não usar "ColabTask" nem "Colab Task".
 - Assinatura: **Espaços e tarefas em equipe**.
 
 ## Símbolo

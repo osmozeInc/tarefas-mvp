@@ -28,9 +28,9 @@ export const THEME_OPTIONS = [
 ];
 
 export function applyThemeColor(color?: string | null) {
-  const theme = color || localStorage.getItem('jarvis_theme') || DEFAULT_THEME;
+  const theme = color || localStorage.getItem('colabtask_theme') || DEFAULT_THEME;
   document.documentElement.setAttribute('data-theme', theme);
-  localStorage.setItem('jarvis_theme', theme);
+  localStorage.setItem('colabtask_theme', theme);
 }
 
 interface AuthContextData {

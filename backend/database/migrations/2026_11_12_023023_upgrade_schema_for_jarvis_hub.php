@@ -27,7 +27,7 @@ return new class extends Migration
             $table->index(['notify_at', 'notified']);
         });
 
-        // 3. Tabela de Resumos Diários do Jarvis
+        // 3. Tabela de resumos diários (módulo removido; tabela sem uso)
         Schema::create('daily_briefings', function (Blueprint $table) {
             $table->id();
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();

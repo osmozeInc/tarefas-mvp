@@ -18,10 +18,6 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/hub/state', [AiAssistentController::class, 'state']);
     Route::post('/hub/action', [AiAssistentController::class, 'action']);
 
-    // Legado: mantidas para clientes PWA com JS antigo em cache. Remover quando não houver mais tráfego.
-    Route::get('/jarvis/state', [AiAssistentController::class, 'state']);
-    Route::post('/jarvis/action', [AiAssistentController::class, 'action']);
-
     // Social, Amigos e Convites
     Route::get('/social/state', [AiAssistentController::class, 'socialState']);
     Route::get('/social/search', [AiAssistentController::class, 'searchUsers']);

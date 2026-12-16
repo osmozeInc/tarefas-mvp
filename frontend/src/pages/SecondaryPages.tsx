@@ -1159,7 +1159,7 @@ export const SettingsPage: React.FC = () => {
   const push = usePushPermission();
 
   const [themeColor, setThemeColor] = useState(
-    user?.theme_color || localStorage.getItem('jarvis_theme') || DEFAULT_THEME
+    user?.theme_color || localStorage.getItem('colabtask_theme') || DEFAULT_THEME
   );
   const [notificationsEnabled, setNotificationsEnabled] = useState(
     user?.notifications_enabled ?? true
