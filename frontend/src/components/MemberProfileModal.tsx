@@ -197,7 +197,7 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({
         ) : (
           profile?.bio && (
             <div className="border-t border-slate-100 pt-3">
-              <span className="block text-[11px] font-medium text-slate-400">Sobre</span>
+              <span className="block text-2xs font-medium text-slate-400">Sobre</span>
               <p className="mt-1 text-xs leading-relaxed text-slate-700 whitespace-pre-wrap">
                 {profile.bio}
               </p>
@@ -238,7 +238,7 @@ export const MemberProfileModal: React.FC<MemberProfileModalProps> = ({
         <div className="border-t border-slate-100 pt-3">
           <div className="flex items-center justify-between">
             <div>
-              <span className="block text-[11px] font-medium text-slate-400">
+              <span className="block text-2xs font-medium text-slate-400">
                 Permissão neste espaço
               </span>
               {!editingRole && (

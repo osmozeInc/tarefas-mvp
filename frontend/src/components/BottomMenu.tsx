@@ -1,11 +1,19 @@
 import { cache } from '../services/cache';
 import React, { useEffect, useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { Sun, Layers, Bell, User, Users, Settings, ChevronRight } from 'lucide-react';
+import { Sun, Layers, Bell, User, Users, Settings, ChevronRight, type LucideIcon } from 'lucide-react';
 import api from '../services/api';
 import { useLockBodyScroll } from './BottomSheetModal';
+import { MAIN_ROUTES, type MainRoute } from '../utils/swipe';
 
 const SOCIAL_ROUTES = ['/profile', '/friends', '/settings', '/terms'];
+
+// A ordem vem de MAIN_ROUTES: é a mesma do gesto lateral entre as abas
+const NAV_ITEMS: Record<MainRoute, { icon: LucideIcon; label: string }> = {
+  '/': { icon: Sun, label: 'Meu Painel' },
+  '/spaces': { icon: Layers, label: 'Espaços' },
+  '/notifications': { icon: Bell, label: 'Alertas' },
+};
 
 export const BottomMenu: React.FC = () => {
 
@@ -50,11 +58,11 @@ export const BottomMenu: React.FC = () => {
     return () => window.removeEventListener('notificationsUpdated', fetchUnread);
   }, [location.pathname]);
 
-  const navItems = [
-    { to: '/', icon: Sun, label: 'Meu Painel', badge: 0 },
-    { to: '/spaces', icon: Layers, label: 'Espaços', badge: 0 },
-    { to: '/notifications', icon: Bell, label: 'Alertas', badge: unreadCount },
-  ];
+  const navItems = MAIN_ROUTES.map((to) => ({
+    to,
+    ...NAV_ITEMS[to],
+    badge: to === '/notifications' ? unreadCount : 0,
+  }));
 
   const socialItems = [
     { to: '/profile', icon: User, label: 'Perfil' },
@@ -111,7 +119,7 @@ export const BottomMenu: React.FC = () => {
               key={to}
               to={to}
               className={({ isActive }) =>
-                `relative flex flex-1 flex-col items-center justify-center gap-1 py-2 text-[11px] font-semibold transition-colors ${
+                `relative flex flex-1 flex-col items-center justify-center gap-1 py-2 text-2xs font-semibold whitespace-nowrap transition-colors ${
                   // Dentro de um espaço (/houses/:id) o ícone Espaços continua ativo
                   isActive || (to === '/spaces' && location.pathname.startsWith('/houses/'))
                     ? 'text-indigo-600'
@@ -122,7 +130,7 @@ export const BottomMenu: React.FC = () => {
               <div className="relative">
                 <Icon className="h-5 w-5" />
                 {badge > 0 && (
-                  <span className="absolute -right-2 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold text-white">
+                  <span className="absolute -right-2 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-3xs font-bold text-white">
                     {badge > 9 ? '9+' : badge}
                   </span>
                 )}
@@ -135,7 +143,7 @@ export const BottomMenu: React.FC = () => {
           <button
             type="button"
             onClick={() => setSocialOpen(!socialOpen)}
-            className={`relative flex flex-1 flex-col items-center justify-center gap-1 py-2 text-[11px] font-semibold transition-colors ${
+            className={`relative flex flex-1 flex-col items-center justify-center gap-1 py-2 text-2xs font-semibold whitespace-nowrap transition-colors ${
               isSocialActive ? 'text-indigo-600' : 'text-slate-400 hover:text-slate-700'
             }`}
           >

@@ -36,7 +36,7 @@ export const ToastHost: React.FC = () => {
                   dismissToast(toast.id);
                   toast.action?.onClick();
                 }}
-                className="shrink-0 rounded-lg bg-slate-900 px-2.5 py-1.5 text-[11px] font-semibold text-white active:scale-95"
+                className="shrink-0 rounded-lg bg-slate-900 px-2.5 py-1.5 text-2xs font-semibold text-white active:scale-95"
               >
                 {toast.action.label}
               </button>

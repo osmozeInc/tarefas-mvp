@@ -16,7 +16,7 @@ interface DefaultRoleSelectorProps {
 /** Papel aplicado a quem entra pelo código ou aceita um convite para o espaço. */
 export const DefaultRoleSelector: React.FC<DefaultRoleSelectorProps> = ({ value, onChange }) => (
   <div>
-    <label className="mb-1.5 block text-[11px] font-medium text-slate-500">
+    <label className="mb-1.5 block text-2xs font-medium text-slate-500">
       Quem entrar pelo código ou convite será
     </label>
     <div className="grid grid-cols-2 gap-2">
@@ -38,7 +38,7 @@ export const DefaultRoleSelector: React.FC<DefaultRoleSelectorProps> = ({ value,
             <Icon className="h-4 w-4 shrink-0" />
             <span>
               <span className="block text-xs font-semibold">{opt.label}</span>
-              <span className="block text-[10px] text-slate-500">{opt.hint}</span>
+              <span className="block text-3xs text-slate-500">{opt.hint}</span>
             </span>
           </button>
         );

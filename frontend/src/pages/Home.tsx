@@ -57,7 +57,7 @@ export const Home: React.FC = () => {
   const housesRef = useRef<House[]>(houses);
   const cardRefs = useRef<Record<number, HTMLDivElement | null>>({});
   const holdTimerRef = useRef<number | null>(null);
-  const startYRef = useRef(0);
+  const startPointRef = useRef({ x: 0, y: 0 });
   const wasDraggingRef = useRef(false);
   const orderChangedRef = useRef(false);
 
@@ -167,7 +167,7 @@ export const Home: React.FC = () => {
   };
 
   const handleCardPointerDown = (houseId: number, e: React.PointerEvent) => {
-    startYRef.current = e.clientY;
+    startPointRef.current = { x: e.clientX, y: e.clientY };
     if (holdTimerRef.current) window.clearTimeout(holdTimerRef.current);
     holdTimerRef.current = window.setTimeout(() => {
       startDragImmediate(houseId);
@@ -176,7 +176,9 @@ export const Home: React.FC = () => {
 
   const handleCardPointerMoveBeforeDrag = (e: React.PointerEvent) => {
     if (draggingId !== null || !holdTimerRef.current) return;
-    if (Math.abs(e.clientY - startYRef.current) > 8) {
+    // Mexeu antes de segurar: é rolagem (vertical) ou troca de aba (horizontal), não reordenação
+    const { x, y } = startPointRef.current;
+    if (Math.max(Math.abs(e.clientX - x), Math.abs(e.clientY - y)) > 8) {
       window.clearTimeout(holdTimerRef.current);
       holdTimerRef.current = null;
     }
@@ -246,7 +248,7 @@ export const Home: React.FC = () => {
 
   return (
     <div className="space-y-4 p-4 pb-24">
-      <header className="flex items-center justify-between">
+      <header className="flex items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-slate-900">Meus Espaços</h1>
           <p className="text-xs text-slate-500">
@@ -256,7 +258,7 @@ export const Home: React.FC = () => {
 
         <button
           onClick={openModal}
-          className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition active:scale-95"
+          className="flex shrink-0 items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition active:scale-95"
         >
           <Plus className="h-4 w-4" /> Espaço
         </button>
@@ -265,7 +267,7 @@ export const Home: React.FC = () => {
       {loading ? (
         <SpacesListSkeleton />
       ) : (
-        <div className="space-y-3 select-none">
+        <div className="space-y-3 select-none" data-no-swipe={draggingId !== null ? '' : undefined}>
           {houses.map((house) => {
             const isDragging = draggingId === house.id;
             return (
@@ -292,9 +294,10 @@ export const Home: React.FC = () => {
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-start gap-2.5">
+                  <div className="flex min-w-0 items-start gap-2.5">
                     <button
                       type="button"
+                      data-no-swipe
                       onPointerDown={(e) => {
                         e.stopPropagation();
                         cancelHoldTimer();
@@ -309,14 +312,14 @@ export const Home: React.FC = () => {
                     <div className="mt-0.5 rounded-lg bg-slate-100 p-2 text-slate-700">
                       <SpaceIcon icon={house.icon} className="h-4 w-4" />
                     </div>
-                    <div>
+                    <div className="min-w-0 break-words">
                       <h3 className="font-semibold text-slate-900">{house.name}</h3>
                       {house.description && (
                         <p className="text-xs text-slate-500">{house.description}</p>
                       )}
                     </div>
                   </div>
-                  <span className="shrink-0 rounded-full bg-indigo-50 px-2.5 py-1 text-[10px] font-semibold uppercase text-indigo-600">
+                  <span className="shrink-0 rounded-full bg-indigo-50 px-2.5 py-1 text-3xs font-semibold uppercase text-indigo-600">
                     {house.pivot?.role === 'owner'
                       ? 'Dono'
                       : house.pivot?.role === 'guest'
@@ -395,7 +398,7 @@ export const Home: React.FC = () => {
           {modalTab === 'create' ? (
             <>
               <div>
-                <label className="mb-1.5 block text-[11px] font-medium text-slate-500">
+                <label className="mb-1.5 block text-2xs font-medium text-slate-500">
                   Ícone do Espaço
                 </label>
                 <div className="grid grid-cols-10 gap-1.5">
@@ -422,7 +425,7 @@ export const Home: React.FC = () => {
               </div>
 
               <div>
-                <label className="mb-1 block text-[11px] font-medium text-slate-500">
+                <label className="mb-1 block text-2xs font-medium text-slate-500">
                   Nome do Espaço
                 </label>
                 <input
@@ -436,7 +439,7 @@ export const Home: React.FC = () => {
               </div>
 
               <div>
-                <label className="mb-1 block text-[11px] font-medium text-slate-500">
+                <label className="mb-1 block text-2xs font-medium text-slate-500">
                   Descrição (Opcional)
                 </label>
                 <input
@@ -451,11 +454,11 @@ export const Home: React.FC = () => {
               <DefaultRoleSelector value={defaultRole} onChange={setDefaultRole} />
 
               <div>
-                <label className="mb-1.5 block text-[11px] font-medium text-slate-500">
+                <label className="mb-1.5 block text-2xs font-medium text-slate-500">
                   Adicionar Participantes Conhecidos
                 </label>
                 {knownContacts.length === 0 ? (
-                  <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-3 text-[11px] text-slate-400">
+                  <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-3 text-2xs text-slate-400">
                     Suas conexões e amigos aparecerão aqui para adição rápida.
                   </p>
                 ) : (
@@ -490,7 +493,7 @@ export const Home: React.FC = () => {
           ) : (
             <>
               <div>
-                <label className="mb-1 block text-[11px] font-medium text-slate-500">
+                <label className="mb-1 block text-2xs font-medium text-slate-500">
                   Código de Convite
                 </label>
                 <input

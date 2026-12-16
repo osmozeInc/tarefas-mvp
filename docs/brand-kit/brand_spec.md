@@ -46,7 +46,7 @@ Usam a paleta padrão do Tailwind, sem tokens próprios.
 
 ## Tipografia
 
-Fonte do sistema (`system-ui`). Sem Google Fonts nem outra fonte externa.
+Fonte do sistema (`system-ui`). Sem Google Fonts nem outra fonte externa. O usuário escolhe o tamanho (Compacta, Padrão ou Ampliada): use as classes de texto do Tailwind, `text-2xs` e `text-3xs`, nunca tamanho fixo em px.
 
 ## Vocabulário da interface
 

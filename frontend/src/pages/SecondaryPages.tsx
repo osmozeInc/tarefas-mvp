@@ -17,6 +17,7 @@ import {
   Send,
   FileText,
   Palette,
+  ALargeSmall,
   ChevronRight,
   ArrowLeft,
   X,
@@ -25,10 +26,14 @@ import api from '../services/api';
 import { cache } from '../services/cache';
 import { useNavigate } from 'react-router-dom';
 import { SpaceIcon } from '../components/SpaceIcon';
+import { FontSizeSelector } from '../components/FontSizeSelector';
+import { BugReportSection } from '../components/BugReportSection';
 import { PasswordInput } from '../components/PasswordInput';
 import { useLockBodyScroll } from '../components/BottomSheetModal';
 import { useAuth, THEME_OPTIONS, DEFAULT_THEME, applyThemeColor } from '../contexts/AuthContext';
 import { usePushPermission } from '../hooks/usePushPermission';
+import { applyFontSize, getDeviceFontSize, type FontSize } from '../services/fontSize';
+import { showToast } from '../services/toast';
 import { enablePush, type PushStatus, type PushUnavailableReason } from '../services/push';
 
 // Utilitário para comprimir foto em 256x256 WebP (~10KB) antes de salvar no banco
@@ -143,7 +148,7 @@ export const NotificationsPage: React.FC = () => {
 
   return (
     <div className="space-y-4 p-4 pb-24">
-      <header className="flex items-center justify-between">
+      <header className="flex items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-slate-900">Atividade</h1>
           <p className="text-xs text-slate-500">
@@ -155,7 +160,7 @@ export const NotificationsPage: React.FC = () => {
         {activeTab === 'alerts' && hasUnread && (
           <button
             onClick={markAllRead}
-            className="flex items-center gap-1 rounded-xl bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-600 active:bg-indigo-100"
+            className="flex shrink-0 items-center gap-1 rounded-xl bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-600 active:bg-indigo-100"
           >
             <CheckCheck className="h-4 w-4" /> Ler todas
           </button>
@@ -206,7 +211,7 @@ export const NotificationsPage: React.FC = () => {
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold uppercase text-indigo-600">
+                  <span className="text-2xs font-bold uppercase text-indigo-600">
                     {n.data?.house_name}
                   </span>
                   {!n.read_at && <span className="h-2 w-2 rounded-full bg-indigo-600" />}
@@ -242,7 +247,7 @@ export const NotificationsPage: React.FC = () => {
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-1.5">
-                    <span className="rounded-lg bg-emerald-50 px-2 py-1 text-[10px] font-semibold text-emerald-700">
+                    <span className="rounded-lg bg-emerald-50 px-2 py-1 text-3xs font-semibold text-emerald-700">
                       {new Date(t.completed_at).toLocaleDateString('pt-BR')}
                     </span>
                     <button
@@ -251,7 +256,7 @@ export const NotificationsPage: React.FC = () => {
                         await api.post('/hub/action', { action: 'uncomplete', task_id: t.id });
                         loadHistory();
                       }}
-                      className="rounded-lg bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-700 hover:bg-amber-100"
+                      className="rounded-lg bg-amber-50 px-2 py-1 text-3xs font-semibold text-amber-700 hover:bg-amber-100"
                     >
                       Reabrir
                     </button>
@@ -385,7 +390,7 @@ export const ProfilePage: React.FC = () => {
   return (
     <div className="space-y-4 p-4 pb-24">
       {/* Cabeçalho com ID copiável e botão Editar */}
-      <header className="flex items-center justify-between">
+      <header className="flex items-center justify-between gap-3 font-large:flex-wrap">
         <div>
           <h1 className="text-xl font-bold text-slate-900">Meu Perfil</h1>
           <p className="text-xs text-slate-500">
@@ -393,7 +398,7 @@ export const ProfilePage: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
             onClick={copyMyId}
@@ -471,7 +476,7 @@ export const ProfilePage: React.FC = () => {
             <button
               type="button"
               onClick={() => setAvatar(null)}
-              className="mt-1 text-[11px] font-semibold text-red-500 hover:underline"
+              className="mt-1 text-2xs font-semibold text-red-500 hover:underline"
             >
               Remover foto
             </button>
@@ -490,7 +495,7 @@ export const ProfilePage: React.FC = () => {
 
             <div className="grid grid-cols-2 gap-3 border-b border-slate-100 pb-3">
               <div>
-                <span className="block text-[11px] font-medium text-slate-400">
+                <span className="block text-2xs font-medium text-slate-400">
                   Nome ou apelido
                 </span>
                 <p className="mt-0.5 text-xs font-semibold text-slate-800">
@@ -498,7 +503,7 @@ export const ProfilePage: React.FC = () => {
                 </p>
               </div>
               <div>
-                <span className="block text-[11px] font-medium text-slate-400">Status</span>
+                <span className="block text-2xs font-medium text-slate-400">Status</span>
                 <p className="mt-0.5 text-xs font-semibold text-slate-800">
                   {statusText || 'Sem status'}
                 </p>
@@ -506,12 +511,12 @@ export const ProfilePage: React.FC = () => {
             </div>
 
             <div className="border-b border-slate-100 pb-3">
-              <span className="block text-[11px] font-medium text-slate-400">Nome Completo</span>
+              <span className="block text-2xs font-medium text-slate-400">Nome Completo</span>
               <p className="mt-0.5 text-xs font-semibold text-slate-800">{name}</p>
             </div>
 
             <div>
-              <span className="block text-[11px] font-medium text-slate-400">Bio</span>
+              <span className="block text-2xs font-medium text-slate-400">Bio</span>
               <p className="mt-1 text-xs leading-relaxed text-slate-700 whitespace-pre-wrap">
                 {bio || 'Nenhuma descrição pessoal adicionada.'}
               </p>
@@ -525,7 +530,7 @@ export const ProfilePage: React.FC = () => {
             </h2>
 
             <div>
-              <span className="block text-[11px] font-medium text-slate-400">E-mail</span>
+              <span className="block text-2xs font-medium text-slate-400">E-mail</span>
               <p className="mt-0.5 break-all text-xs font-semibold text-slate-800">{email}</p>
             </div>
           </div>
@@ -538,21 +543,21 @@ export const ProfilePage: React.FC = () => {
 
             <div className="grid grid-cols-2 gap-3">
               <div className="rounded-xl bg-slate-50 p-3">
-                <span className="block text-[11px] font-medium text-slate-500">Espaços</span>
+                <span className="block text-2xs font-medium text-slate-500">Espaços</span>
                 <p className="mt-0.5 text-lg font-bold text-slate-900">
                   {summary ? summary.spaces_count : '—'}
                 </p>
               </div>
 
               <div className="rounded-xl bg-slate-50 p-3">
-                <span className="block text-[11px] font-medium text-slate-500">Amigos</span>
+                <span className="block text-2xs font-medium text-slate-500">Amigos</span>
                 <p className="mt-0.5 text-lg font-bold text-slate-900">
                   {summary ? summary.friends_count : '—'}
                 </p>
               </div>
 
               <div className="rounded-xl bg-slate-50 p-3">
-                <span className="block text-[11px] font-medium text-slate-500">
+                <span className="block text-2xs font-medium text-slate-500">
                   Tarefas Concluídas
                 </span>
                 <p className="mt-0.5 text-lg font-bold text-emerald-700">
@@ -561,7 +566,7 @@ export const ProfilePage: React.FC = () => {
               </div>
 
               <div className="rounded-xl bg-slate-50 p-3">
-                <span className="block text-[11px] font-medium text-slate-500">
+                <span className="block text-2xs font-medium text-slate-500">
                   Tarefas Criadas
                 </span>
                 <p className="mt-0.5 text-lg font-bold text-indigo-600">
@@ -581,7 +586,7 @@ export const ProfilePage: React.FC = () => {
 
             <div className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-2">
               <div>
-                <label className="mb-1 block text-[11px] font-medium text-slate-500">
+                <label className="mb-1 block text-2xs font-medium text-slate-500">
                   Nome ou apelido
                 </label>
                 <input
@@ -595,7 +600,7 @@ export const ProfilePage: React.FC = () => {
               </div>
 
               <div>
-                <label className="mb-1 block text-[11px] font-medium text-slate-500">
+                <label className="mb-1 block text-2xs font-medium text-slate-500">
                   Status Rápido
                 </label>
                 <input
@@ -609,7 +614,7 @@ export const ProfilePage: React.FC = () => {
             </div>
 
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-slate-500">
+              <label className="mb-1 block text-2xs font-medium text-slate-500">
                 Nome Completo *
               </label>
               <input
@@ -622,7 +627,7 @@ export const ProfilePage: React.FC = () => {
             </div>
 
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-slate-500">
+              <label className="mb-1 block text-2xs font-medium text-slate-500">
                 Descrição Pessoal (Bio)
               </label>
               <textarea
@@ -641,7 +646,7 @@ export const ProfilePage: React.FC = () => {
             </h2>
 
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-slate-500">E-mail *</label>
+              <label className="mb-1 block text-2xs font-medium text-slate-500">E-mail *</label>
               <input
                 type="email"
                 required
@@ -653,7 +658,7 @@ export const ProfilePage: React.FC = () => {
 
             <div className="grid grid-cols-1 gap-3 border-t border-slate-100 pt-2 min-[360px]:grid-cols-2">
               <div>
-                <label className="mb-1 block text-[11px] font-medium text-slate-500">
+                <label className="mb-1 block text-2xs font-medium text-slate-500">
                   Nova Senha
                 </label>
                 <PasswordInput
@@ -666,7 +671,7 @@ export const ProfilePage: React.FC = () => {
               </div>
 
               <div>
-                <label className="mb-1 block text-[11px] font-medium text-slate-500">
+                <label className="mb-1 block text-2xs font-medium text-slate-500">
                   Confirmar Senha
                 </label>
                 <PasswordInput
@@ -820,27 +825,27 @@ export const FriendsPage: React.FC = () => {
             {searchResults.map((u) => (
               <div
                 key={u.id}
-                className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50/70 p-2.5"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50/70 p-2.5"
               >
-                <div className="flex min-w-0 items-center gap-2.5">
+                <div className="flex min-w-0 flex-1 basis-[8.5em] items-center gap-2.5">
                   <UserAvatar user={u} sizeClass="h-10 w-10 text-xs" />
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
                       <p className="truncate text-xs font-bold text-slate-900">
                         {u.nickname || u.name}
                       </p>
-                      <span className="rounded bg-slate-200/80 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-600">
+                      <span className="rounded bg-slate-200/80 px-1.5 py-0.5 font-mono text-3xs font-bold text-slate-600">
                         #{u.id}
                       </span>
                     </div>
-                    <p className="truncate text-[11px] text-slate-500">{u.name}</p>
+                    <p className="truncate text-2xs text-slate-500">{u.name}</p>
                   </div>
                 </div>
 
                 {u.friendship_status === 'accepted' ? (
-                  <span className="text-[11px] font-semibold text-emerald-700">Já é amigo</span>
+                  <span className="ml-auto shrink-0 text-2xs font-semibold text-emerald-700">Já é amigo</span>
                 ) : u.friendship_status === 'pending' ? (
-                  <span className="rounded-lg bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-700">
+                  <span className="ml-auto shrink-0 rounded-lg bg-amber-50 px-2.5 py-1 text-2xs font-semibold text-amber-700">
                     Solicitado
                   </span>
                 ) : (
@@ -852,7 +857,7 @@ export const FriendsPage: React.FC = () => {
                         `Pedido de amizade enviado para ${u.nickname || u.name}!`
                       )
                     }
-                    className="flex items-center gap-1 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white"
+                    className="ml-auto flex shrink-0 items-center gap-1 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white"
                   >
                     <UserPlus className="h-3.5 w-3.5" /> Conectar
                   </button>
@@ -874,24 +879,24 @@ export const FriendsPage: React.FC = () => {
           {social.friend_requests.map((req) => (
             <div
               key={`freq_${req.request_id}`}
-              className="flex items-center justify-between gap-2 rounded-2xl border border-indigo-200 bg-white p-3.5 shadow-2xs"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-indigo-200 bg-white p-3.5 shadow-2xs"
             >
-              <div className="flex min-w-0 items-center gap-2.5">
+              <div className="flex min-w-0 flex-1 basis-[8.5em] items-center gap-2.5">
                 <UserAvatar user={req} sizeClass="h-10 w-10 text-xs" />
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
                     <p className="truncate text-xs font-bold text-slate-900">
                       {req.nickname || req.name}
                     </p>
-                    <span className="font-mono text-[10px] font-bold text-slate-400">
+                    <span className="font-mono text-3xs font-bold text-slate-400">
                       #{req.user_id}
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-500">Quer se conectar com você</p>
+                  <p className="text-2xs text-slate-500">Quer se conectar com você</p>
                 </div>
               </div>
 
-              <div className="flex shrink-0 gap-1.5">
+              <div className="ml-auto flex shrink-0 gap-1.5">
                 <button
                   type="button"
                   onClick={() =>
@@ -929,9 +934,9 @@ export const FriendsPage: React.FC = () => {
           {social.space_invites.map((inv) => (
             <div
               key={`sinv_${inv.invite_id}`}
-              className="flex items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50/60 p-3.5 shadow-2xs"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50/60 p-3.5 shadow-2xs"
             >
-              <div className="flex min-w-0 items-center gap-2.5">
+              <div className="flex min-w-0 flex-1 basis-[8.5em] items-center gap-2.5">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-slate-700 shadow-2xs">
                   <SpaceIcon icon={inv.house_icon} className="h-5 w-5" />
                 </div>
@@ -939,13 +944,13 @@ export const FriendsPage: React.FC = () => {
                   <p className="truncate text-xs font-bold text-slate-900">
                     Espaço: {inv.house_name}
                   </p>
-                  <p className="text-[11px] text-slate-600">
+                  <p className="text-2xs text-slate-600">
                     Convidado por {inv.inviter_nickname || inv.inviter_name} (#{inv.inviter_id})
                   </p>
                 </div>
               </div>
 
-              <div className="flex shrink-0 gap-1.5">
+              <div className="ml-auto flex shrink-0 gap-1.5">
                 <button
                   type="button"
                   onClick={() =>
@@ -999,16 +1004,16 @@ export const FriendsPage: React.FC = () => {
           social.friends.map((friend) => (
             <div
               key={friend.id}
-              className="flex items-center justify-between gap-2 rounded-2xl bg-white p-3.5 shadow-2xs"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-white p-3.5 shadow-2xs"
             >
-              <div className="flex min-w-0 items-center gap-3">
+              <div className="flex min-w-0 flex-1 basis-[8.5em] items-center gap-3">
                 <UserAvatar user={friend} sizeClass="h-11 w-11 text-sm" />
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
                     <p className="truncate text-sm font-bold text-slate-900">
                       {friend.nickname || friend.name}
                     </p>
-                    <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-500">
+                    <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-3xs font-bold text-slate-500">
                       #{friend.id}
                     </span>
                   </div>
@@ -1018,7 +1023,7 @@ export const FriendsPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="flex shrink-0 items-center gap-1.5">
+              <div className="ml-auto flex shrink-0 items-center gap-1.5">
                 {social.my_spaces.length > 0 && (
                   <button
                     type="button"
@@ -1164,7 +1169,21 @@ export const SettingsPage: React.FC = () => {
   const [notificationsEnabled, setNotificationsEnabled] = useState(
     user?.notifications_enabled ?? true
   );
+  const [fontSize, setFontSize] = useState<FontSize>(getDeviceFontSize);
   const [statusMsg, setStatusMsg] = useState('');
+
+  const handleSelectFontSize = async (size: FontSize) => {
+    setFontSize(applyFontSize(size));
+    try {
+      const { data } = await api.put('/user', { font_size: size });
+      setUser(data);
+    } catch {
+      showToast({
+        tone: 'error',
+        message: 'A fonte mudou só neste aparelho: não foi possível salvar na sua conta.',
+      });
+    }
+  };
 
   const handleSelectTheme = async (colorId: string) => {
     setThemeColor(colorId);
@@ -1230,26 +1249,33 @@ export const SettingsPage: React.FC = () => {
         <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-400">
           <Palette className="h-3.5 w-3.5" /> Cor do tema
         </div>
-        <div className="grid grid-cols-3 gap-2.5">
+        {/* Coluna mínima em `em`: cabem 2 ou 3 por linha conforme a tela e a fonte */}
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(7.7em,1fr))] gap-2 text-xs">
           {THEME_OPTIONS.map((t) => (
             <button
               key={t.id}
               type="button"
               onClick={() => handleSelectTheme(t.id)}
-              className={`flex items-center gap-2 rounded-xl border p-2.5 text-xs font-semibold transition ${
+              aria-pressed={themeColor === t.id}
+              className={`flex items-center gap-1.5 rounded-xl border px-2 py-2.5 font-semibold transition ${
                 themeColor === t.id
                   ? 'border-slate-900 bg-slate-50 text-slate-900'
                   : 'border-slate-200 bg-white text-slate-600'
               }`}
             >
-              <span
-                className="h-4 w-4 shrink-0 rounded-full"
-                style={{ backgroundColor: t.hex }}
-              />
-              <span>{t.label}</span>
+              <span className={`h-3.5 w-3.5 shrink-0 rounded-full ${t.swatch}`} />
+              {t.label}
             </button>
           ))}
         </div>
+      </div>
+
+      {/* Tamanho da fonte */}
+      <div className="space-y-3 rounded-2xl bg-white p-4 shadow-2xs">
+        <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-400">
+          <ALargeSmall className="h-3.5 w-3.5" /> Tamanho da fonte
+        </div>
+        <FontSizeSelector value={fontSize} onChange={handleSelectFontSize} />
       </div>
 
       {/* Controle de Notificações */}
@@ -1258,10 +1284,10 @@ export const SettingsPage: React.FC = () => {
           <Bell className="h-3.5 w-3.5" /> Notificações e Alertas
         </div>
 
-        <label className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-100 bg-slate-50 p-3">
+        <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50 p-3">
           <div>
             <p className="text-xs font-semibold text-slate-800">Permitir Notificações</p>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-2xs text-slate-500">
               Receber alertas de tarefas, menções e solicitações
             </p>
           </div>
@@ -1269,7 +1295,7 @@ export const SettingsPage: React.FC = () => {
             type="checkbox"
             checked={notificationsEnabled}
             onChange={(e) => handleToggleNotifications(e.target.checked)}
-            className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+            className="h-4 w-4 shrink-0 rounded border-slate-300 text-indigo-600"
           />
         </label>
 
@@ -1277,12 +1303,12 @@ export const SettingsPage: React.FC = () => {
           <div className="flex items-center justify-between">
             <p className="text-xs font-semibold text-slate-800">Neste aparelho</p>
             <span
-              className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${pushBadge.className}`}
+              className={`rounded-full px-2 py-0.5 text-3xs font-bold uppercase tracking-wide ${pushBadge.className}`}
             >
               {pushBadge.label}
             </span>
           </div>
-          <p className="text-[11px] leading-snug text-slate-500">
+          <p className="text-2xs leading-snug text-slate-500">
             {pushHint(push.status, push.reason, push.subscribed, notificationsEnabled)}
           </p>
         </div>
@@ -1298,6 +1324,8 @@ export const SettingsPage: React.FC = () => {
           </button>
         )}
       </div>
+
+      <BugReportSection />
 
       {/* Link para Termos e Políticas */}
       <div className="rounded-2xl bg-white p-2 shadow-2xs">

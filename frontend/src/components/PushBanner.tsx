@@ -38,14 +38,14 @@ export const PushBanner: React.FC = () => {
   return (
     <div className="flex items-center gap-3 rounded-2xl border border-indigo-100 bg-indigo-50/70 p-3">
       <Bell className="h-4 w-4 shrink-0 text-indigo-600" />
-      <p className="flex-1 text-[11px] leading-snug text-slate-600">
+      <p className="flex-1 text-2xs leading-snug text-slate-600">
         Ative as notificações para saber quando alguém te menciona ou atribui uma tarefa.
       </p>
       <button
         type="button"
         onClick={handleEnable}
         disabled={busy}
-        className="shrink-0 rounded-lg bg-indigo-600 px-3 py-1.5 text-[11px] font-semibold text-white transition active:scale-95 disabled:opacity-60"
+        className="shrink-0 rounded-lg bg-indigo-600 px-3 py-1.5 text-2xs font-semibold text-white transition active:scale-95 disabled:opacity-60"
       >
         Ativar
       </button>

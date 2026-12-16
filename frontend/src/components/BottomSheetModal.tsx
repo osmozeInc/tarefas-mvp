@@ -3,6 +3,9 @@ import React, { useEffect, useRef, useState } from 'react';
 let bodyLockCount = 0;
 let savedScrollY = 0;
 
+/** Há algum modal ou menu aberto: todos travam a rolagem por useLockBodyScroll. */
+export const isBodyScrollLocked = () => bodyLockCount > 0;
+
 export function useLockBodyScroll(active: boolean) {
   useEffect(() => {
     if (!active) return;

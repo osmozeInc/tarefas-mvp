@@ -577,17 +577,17 @@ export const HouseDetail: React.FC = () => {
       {/* CONTAINER STICKY: Header Branco + Busca/Filtros soltos no fundo cinza */}
       <div className="sticky top-0 z-30">
         <div className="border-b border-slate-200 bg-white/95 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur-md">
-          <div className="flex items-center justify-between pb-3">
+          <div className="flex items-center justify-between gap-3 pb-3">
             <button
               onClick={() => navigate(-1)}
-              className="flex items-center gap-1.5 text-sm font-semibold text-slate-700"
+              className="flex shrink-0 items-center gap-1.5 text-sm font-semibold text-slate-700"
             >
               <ArrowLeft className="h-4 w-4" /> Voltar
             </button>
 
-            <div className="flex items-center gap-1.5 text-slate-900">
-              <SpaceIcon icon={house.icon} className="h-4 w-4 text-indigo-600" />
-              <h1 className="text-sm font-bold">{house.name}</h1>
+            <div className="flex min-w-0 items-center gap-1.5 text-slate-900">
+              <SpaceIcon icon={house.icon} className="h-4 w-4 shrink-0 text-indigo-600" />
+              <h1 className="truncate text-sm font-bold">{house.name}</h1>
               <button
                 type="button"
                 onClick={() => loadData(true)}
@@ -642,7 +642,7 @@ export const HouseDetail: React.FC = () => {
                   key={f.id}
                   type="button"
                   onClick={() => setStatusFilter(f.id as any)}
-                  className={`inline-flex h-7 shrink-0 items-center justify-center rounded-full px-3 text-[11px] font-medium transition ${
+                  className={`inline-flex h-7 shrink-0 items-center justify-center rounded-full px-3 text-2xs font-medium transition ${
                     statusFilter === f.id
                       ? 'bg-slate-900 text-white'
                       : 'border border-slate-200 bg-white text-slate-600 shadow-2xs'
@@ -653,7 +653,7 @@ export const HouseDetail: React.FC = () => {
               ))}
 
               <div
-                className={`relative inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium transition ${
+                className={`relative inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2.5 text-2xs font-medium transition ${
                   whenFilter !== 'all'
                     ? 'border-indigo-600 bg-indigo-50 text-indigo-700'
                     : 'border-slate-200 bg-white text-slate-600 shadow-2xs'
@@ -675,7 +675,7 @@ export const HouseDetail: React.FC = () => {
               </div>
 
               <div
-                className={`relative inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium transition ${
+                className={`relative inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2.5 text-2xs font-medium transition ${
                   typeFilter !== 'all'
                     ? 'border-indigo-600 bg-indigo-50 text-indigo-700'
                     : 'border-slate-200 bg-white text-slate-600 shadow-2xs'
@@ -730,9 +730,10 @@ export const HouseDetail: React.FC = () => {
                         onClick={() => openDetailModal(task)}
                         className={`flex cursor-pointer items-center justify-between gap-3 p-3.5 transition active:scale-[0.99] ${
                           TASK_CARD_CLASSES[visual]
-                        }`}
+                        } ${isFuture ? '' : 'font-large:flex-wrap font-large:gap-y-2'}`}
                       >
-                        <div className="min-w-0 flex-1">
+                        {/* Na fonte Ampliada os botões vão para baixo do título; a futura só tem ícones e cabe */}
+                        <div className={`min-w-0 flex-1 ${isFuture ? '' : 'font-large:basis-full'}`}>
                           <div className="flex items-center gap-1.5">
                             {isInProgress && <Zap className="h-3.5 w-3.5 shrink-0 text-amber-600" />}
                             <p className={`truncate text-sm ${TASK_TITLE_CLASSES[visual]}`}>
@@ -741,21 +742,21 @@ export const HouseDetail: React.FC = () => {
                           </div>
 
                           {task.completed_at ? (
-                            <p className="mt-0.5 truncate text-[11px] text-slate-400">
+                            <p className="mt-0.5 truncate text-2xs text-slate-400">
                               Concluída por {task.completer?.nickname || task.completer?.name || 'Usuário'}
                             </p>
                           ) : visual === 'overdue' ? (
-                            <p className="mt-0.5 text-[11px] font-semibold text-red-500">
+                            <p className="mt-0.5 text-2xs font-semibold text-red-500">
                               Em atraso
                             </p>
                           ) : isFuture ? (
-                            <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-slate-400">
+                            <p className="mt-0.5 flex items-center gap-1 truncate text-2xs text-slate-400">
                               <Clock className="h-3 w-3 shrink-0" />
                               {/* Enquanto for futura, sem responsáveis: só o prazo */}
                               <span className="truncate">Tarefa futura · {formatDueShort(task)}</span>
                             </p>
                           ) : (
-                            <p className="mt-0.5 truncate text-[11px] text-slate-400">
+                            <p className="mt-0.5 truncate text-2xs text-slate-400">
                               Tarefa
                               {task.due_date
                                 ? ` • ${new Date(task.due_date).toLocaleDateString('pt-BR', { timeZone: 'UTC' })}`
@@ -766,7 +767,7 @@ export const HouseDetail: React.FC = () => {
                         </div>
 
                         {canInteract && (
-                          <div className="flex shrink-0 items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                          <div className="flex shrink-0 items-center gap-1.5 font-large:ml-auto" onClick={(e) => e.stopPropagation()}>
                             {task.completed_at ? (
                               <button
                                 type="button"
@@ -849,7 +850,7 @@ export const HouseDetail: React.FC = () => {
                         <ListChecks className="h-3.5 w-3.5 shrink-0" />
                         <p className="truncate text-sm font-semibold text-slate-800">{listItem.title}</p>
                       </div>
-                      <p className="mt-1 text-[11px] text-slate-400">
+                      <p className="mt-1 text-2xs text-slate-400">
                         Lista • {Array.isArray(listItem.checklist) ? listItem.checklist.length : 0} itens
                       </p>
                     </div>
@@ -870,7 +871,7 @@ export const HouseDetail: React.FC = () => {
                         <StickyNote className="h-3.5 w-3.5 shrink-0" />
                         <p className="truncate text-sm font-semibold text-slate-800">{note.title}</p>
                       </div>
-                      <p className="mt-1 text-[11px] text-amber-700/80">Nota</p>
+                      <p className="mt-1 text-2xs text-amber-700/80">Nota</p>
                     </div>
                     </SavingFrame>
                   ))}
@@ -1016,7 +1017,7 @@ export const HouseDetail: React.FC = () => {
                   : '';
                 return (
                   <div key={msg.id} className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
-                    <span className="mb-1 px-1 text-[10px] font-medium text-slate-400">
+                    <span className="mb-1 px-1 text-3xs font-medium text-slate-400">
                       {msg.sender?.name} • {time}
                     </span>
                     <div
@@ -1044,11 +1045,11 @@ export const HouseDetail: React.FC = () => {
                 placeholder="Digite uma mensagem para o espaço..."
                 value={chatInput}
                 onChange={(e) => setChatInput(e.target.value)}
-                className="flex-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs focus:border-indigo-600 focus:outline-none"
+                className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs focus:border-indigo-600 focus:outline-none"
               />
               <button
                 type="submit"
-                className="flex items-center justify-center rounded-xl bg-indigo-600 px-4 text-white active:bg-indigo-700"
+                className="flex shrink-0 items-center justify-center rounded-xl bg-indigo-600 px-4 text-white active:bg-indigo-700"
               >
                 <Send className="h-4 w-4" />
               </button>
@@ -1122,7 +1123,7 @@ export const HouseDetail: React.FC = () => {
                   className="mt-4 space-y-4 border-t border-slate-100 pt-4"
                 >
                   <div>
-                    <label className="mb-1.5 block text-[11px] font-medium text-slate-500">
+                    <label className="mb-1.5 block text-2xs font-medium text-slate-500">
                       Ícone do Espaço
                     </label>
                     <div className="grid grid-cols-10 gap-1.5">
@@ -1149,7 +1150,7 @@ export const HouseDetail: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="mb-1 block text-[11px] font-medium text-slate-500">
+                    <label className="mb-1 block text-2xs font-medium text-slate-500">
                       Nome do Espaço
                     </label>
                     <input
@@ -1163,7 +1164,7 @@ export const HouseDetail: React.FC = () => {
                   </div>
 
                   <div>
-                    <label className="mb-1 block text-[11px] font-medium text-slate-500">
+                    <label className="mb-1 block text-2xs font-medium text-slate-500">
                       Descrição
                     </label>
                     <input
@@ -1179,7 +1180,7 @@ export const HouseDetail: React.FC = () => {
 
                   {/* CÓDIGO DE CONVITE: a troca vale na hora, independente do Salvar */}
                   <div>
-                    <label className="mb-1.5 block text-[11px] font-medium text-slate-500">
+                    <label className="mb-1.5 block text-2xs font-medium text-slate-500">
                       Código de convite
                     </label>
                     <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
@@ -1190,13 +1191,13 @@ export const HouseDetail: React.FC = () => {
                         type="button"
                         onClick={handleRegenerateCode}
                         disabled={regeneratingCode}
-                        className="flex items-center gap-1.5 rounded-lg bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 shadow-2xs hover:text-indigo-600 disabled:opacity-60"
+                        className="flex items-center gap-1.5 rounded-lg bg-white px-2.5 py-1 text-2xs font-semibold text-slate-600 shadow-2xs hover:text-indigo-600 disabled:opacity-60"
                       >
                         <RefreshCw className={`h-3 w-3 ${regeneratingCode ? 'animate-spin' : ''}`} />
                         Gerar novo
                       </button>
                     </div>
-                    <p className="mt-1 text-[10px] text-slate-400">
+                    <p className="mt-1 text-3xs text-slate-400">
                       O código atual deixa de funcionar imediatamente.
                     </p>
                   </div>
@@ -1204,7 +1205,7 @@ export const HouseDetail: React.FC = () => {
                   <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50 p-3">
                     <span>
                       <span className="block text-xs font-semibold text-slate-800">Ranking da Semana</span>
-                      <span className="block text-[11px] text-slate-500">
+                      <span className="block text-2xs text-slate-500">
                         Mostrar quem mais concluiu tarefas no Resumo
                       </span>
                     </span>
@@ -1218,11 +1219,11 @@ export const HouseDetail: React.FC = () => {
 
                   {/* ADICIONAR AMIGOS AO ESPAÇO */}
                   <div className="space-y-2 border-t border-slate-100 pt-3">
-                    <label className="block text-[11px] font-semibold text-slate-600">
+                    <label className="block text-2xs font-semibold text-slate-600">
                       Adicionar Amigos
                     </label>
                     {friendsList.length === 0 ? (
-                      <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-3 text-[11px] text-slate-400">
+                      <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-3 text-2xs text-slate-400">
                         Você ainda não possui amigos conectados na aba Social.
                       </p>
                     ) : (
@@ -1242,20 +1243,20 @@ export const HouseDetail: React.FC = () => {
                                 <span className="truncate font-semibold text-slate-900">
                                   {friendNick}
                                 </span>
-                                <span className="shrink-0 font-mono text-[10px] text-slate-400">
+                                <span className="shrink-0 font-mono text-3xs text-slate-400">
                                   #{friend.id}
                                 </span>
                               </div>
 
                               {alreadyInSpace ? (
-                                <span className="text-[11px] font-medium text-slate-400">
+                                <span className="text-2xs font-medium text-slate-400">
                                   No espaço
                                 </span>
                               ) : (
                                 <button
                                   type="button"
                                   onClick={() => setConfirmAddFriend(friend)}
-                                  className="flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700"
+                                  className="flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-2xs font-semibold text-white hover:bg-indigo-700"
                                 >
                                   <UserPlus className="h-3 w-3" /> Adicionar
                                 </button>
@@ -1290,9 +1291,9 @@ export const HouseDetail: React.FC = () => {
 
           {totalWeekTasks > 0 && (
             <div className="rounded-2xl bg-white p-4 shadow-2xs">
-              <div className="flex items-center justify-between text-xs font-semibold">
+              <div className="flex items-center justify-between gap-2 text-xs font-semibold">
                 <span className="text-slate-700">Rendimento da Semana</span>
-                <span className="text-indigo-600">{progressPercent}% concluído</span>
+                <span className="shrink-0 text-indigo-600">{progressPercent}% concluído</span>
               </div>
               <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
                 <div
@@ -1350,7 +1351,7 @@ export const HouseDetail: React.FC = () => {
                       <div className="flex min-w-0 items-baseline gap-1.5">
                         <span className="font-bold text-slate-500">{idx + 1}º</span>
                         <span className="truncate font-semibold text-slate-950">{displayNick}</span>
-                        <span className="shrink-0 font-mono text-[11px] text-slate-400">
+                        <span className="shrink-0 font-mono text-2xs text-slate-400">
                           #{member.id}
                         </span>
                       </div>
@@ -1404,10 +1405,10 @@ export const HouseDetail: React.FC = () => {
                         <p className="truncate text-sm font-semibold text-slate-950">
                           {displayNick}
                         </p>
-                        <p className="font-mono text-[11px] text-slate-400">{m.name}</p>
+                        <p className="font-mono text-2xs text-slate-400">{m.name}</p>
                       </div>
 
-                      <span className="shrink-0 rounded-md bg-slate-100 px-2.5 py-1 text-[10px] font-bold uppercase text-slate-600">
+                      <span className="shrink-0 rounded-md bg-slate-100 px-2.5 py-1 text-3xs font-bold uppercase text-slate-600">
                         {m.pivot?.role === 'owner'
                           ? 'Dono'
                           : m.pivot?.role === 'resident'

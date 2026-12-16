@@ -7,6 +7,10 @@ interface PasswordInputProps {
   placeholder?: string;
   required?: boolean;
   autoComplete?: string;
+  id?: string;
+  invalid?: boolean;
+  /** id do texto de erro ou ajuda do campo. */
+  describedBy?: string;
   /** Classes do campo (o espaço do botão à direita é acrescentado aqui). */
   className?: string;
 }
@@ -18,6 +22,9 @@ export const PasswordInput: React.FC<PasswordInputProps> = ({
   placeholder,
   required,
   autoComplete,
+  id,
+  invalid,
+  describedBy,
   className = '',
 }) => {
   const [visible, setVisible] = useState(false);
@@ -26,12 +33,15 @@ export const PasswordInput: React.FC<PasswordInputProps> = ({
   return (
     <div className="relative">
       <input
+        id={id}
         type={visible ? 'text' : 'password'}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         required={required}
         autoComplete={autoComplete}
+        aria-invalid={invalid}
+        aria-describedby={describedBy}
         className={`${className} pr-9`}
       />
       <button

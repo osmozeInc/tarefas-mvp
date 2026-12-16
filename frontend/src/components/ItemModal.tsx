@@ -406,8 +406,8 @@ export const ItemModal: React.FC<ItemModalProps> = ({
         {/* ==================== MODO 1: VISUALIZAÇÃO LIMPA ==================== */}
         {isViewMode ? (
           <>
-            <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-base font-bold text-slate-900">
+            <div className="mb-4 flex items-center justify-between gap-2 border-b border-slate-100 pb-3 font-large:flex-wrap">
+              <h3 className="text-base font-bold text-slate-900 font-large:basis-full">
                 {type === 'list'
                   ? 'Detalhes da Lista'
                   : type === 'note'
@@ -415,7 +415,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                   : 'Detalhes da Tarefa'}
               </h3>
 
-              <div className="flex items-center gap-1.5">
+              <div className="flex shrink-0 items-center gap-1.5 font-large:ml-auto">
                 {readOnly ? null : isCompleted ? (
                   onUncomplete && (
                     <button
@@ -481,7 +481,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
 
               <div className="grid grid-cols-2 gap-4 border-b border-slate-100 pb-3">
                 <div>
-                  <span className="block text-[11px] font-medium text-slate-400">Espaço</span>
+                  <span className="block text-2xs font-medium text-slate-400">Espaço</span>
                   <p className="mt-0.5 text-sm font-medium text-slate-800">
                     <span className="inline-flex items-center gap-1.5">
                       <SpaceIcon icon={currentSpace?.icon} className="h-3.5 w-3.5 text-slate-600" />
@@ -490,7 +490,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                   </p>
                 </div>
                 <div>
-                  <span className="block text-[11px] font-medium text-slate-400">Tipo</span>
+                  <span className="block text-2xs font-medium text-slate-400">Tipo</span>
                   <p className="mt-0.5 text-sm font-medium text-slate-800">
                     {type === 'list' ? 'Lista' : type === 'note' ? 'Nota' : 'Tarefa'}
                   </p>
@@ -498,14 +498,14 @@ export const ItemModal: React.FC<ItemModalProps> = ({
               </div>
 
               <div className="border-b border-slate-100 pb-3">
-                <span className="block text-[11px] font-medium text-slate-400">Título</span>
+                <span className="block text-2xs font-medium text-slate-400">Título</span>
                 <p className="mt-0.5 text-base font-semibold text-slate-900">{title}</p>
               </div>
 
               {type === 'task' && (
                 <>
                   <div className="border-b border-slate-100 pb-3">
-                    <span className="block text-[11px] font-medium text-slate-400">Descrição</span>
+                    <span className="block text-2xs font-medium text-slate-400">Descrição</span>
                     <p className="mt-1 text-sm leading-relaxed text-slate-700 whitespace-pre-wrap">
                       {description || 'Sem descrição.'}
                     </p>
@@ -513,7 +513,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
 
                   {checklist.length > 0 && (
                     <div className="space-y-2 border-b border-slate-100 pb-3">
-                      <span className="block text-[11px] font-medium text-slate-400">
+                      <span className="block text-2xs font-medium text-slate-400">
                         Etapas / Checklist
                       </span>
                       <div className="space-y-1.5">
@@ -541,13 +541,13 @@ export const ItemModal: React.FC<ItemModalProps> = ({
 
                   <div className="grid grid-cols-2 gap-4 border-b border-slate-100 pb-3">
                     <div>
-                      <span className="block text-[11px] font-medium text-slate-400">Prioridade</span>
+                      <span className="block text-2xs font-medium text-slate-400">Prioridade</span>
                       <p className="mt-0.5 text-sm font-medium text-slate-800">
                         {priorityText(priority)}
                       </p>
                     </div>
                     <div>
-                      <span className="block text-[11px] font-medium text-slate-400">Repetição</span>
+                      <span className="block text-2xs font-medium text-slate-400">Repetição</span>
                       <p className="mt-0.5 text-sm font-medium text-slate-800">{recLabel}</p>
                     </div>
                   </div>
@@ -555,7 +555,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                   <div className="grid grid-cols-2 gap-4 border-b border-slate-100 pb-3">
                     {!isSoloSpace && (
                     <div>
-                      <span className="block text-[11px] font-medium text-slate-400">Responsáveis</span>
+                      <span className="block text-2xs font-medium text-slate-400">Responsáveis</span>
                       <p className="mt-0.5 text-sm font-medium text-slate-800">
                         {assignedObjects.length > 0
                           ? assignedObjects.map((m: any) => getDisplayName(m)).join(', ')
@@ -564,7 +564,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                     </div>
                     )}
                     <div>
-                      <span className="block text-[11px] font-medium text-slate-400">Prazo</span>
+                      <span className="block text-2xs font-medium text-slate-400">Prazo</span>
                       <p className="mt-0.5 text-sm font-medium text-slate-800">
                         {dueDate
                           ? new Date(dueDate).toLocaleDateString('pt-BR', { timeZone: 'UTC' })
@@ -575,7 +575,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
 
                   {!isSoloSpace && (
                     <div>
-                      <span className="block text-[11px] font-medium text-slate-400">
+                      <span className="block text-2xs font-medium text-slate-400">
                         Participantes mencionados
                       </span>
                       <p className="mt-0.5 text-sm font-medium text-slate-800">
@@ -592,13 +592,13 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                 <>
                   <div className="grid grid-cols-2 gap-4 border-b border-slate-100 pb-3">
                     <div>
-                      <span className="block text-[11px] font-medium text-slate-400">Formato</span>
+                      <span className="block text-2xs font-medium text-slate-400">Formato</span>
                       <p className="mt-0.5 text-sm font-medium text-slate-800">
                         {listMode === 'items' ? 'Apenas Itens' : 'Checklist'}
                       </p>
                     </div>
                     <div>
-                      <span className="block text-[11px] font-medium text-slate-400">Numeração</span>
+                      <span className="block text-2xs font-medium text-slate-400">Numeração</span>
                       <p className="mt-0.5 text-sm font-medium text-slate-800">
                         {isNumbered ? 'Numerada' : 'Não numerada'}
                       </p>
@@ -606,7 +606,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                   </div>
 
                   <div className="space-y-2">
-                    <span className="block text-[11px] font-medium text-slate-400">Itens da Lista</span>
+                    <span className="block text-2xs font-medium text-slate-400">Itens da Lista</span>
                     {checklist.length === 0 ? (
                       <p className="text-sm text-slate-500">Nenhum item adicionado.</p>
                     ) : (
@@ -644,7 +644,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
 
               {type === 'note' && (
                 <div>
-                  <span className="block text-[11px] font-medium text-slate-400">Descrição da Nota</span>
+                  <span className="block text-2xs font-medium text-slate-400">Descrição da Nota</span>
                   <p className="mt-1 text-sm leading-relaxed text-slate-800 whitespace-pre-wrap">
                     {description || 'Sem conteúdo.'}
                   </p>
@@ -702,7 +702,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
               )}
 
               <div>
-                <label className="mb-1 block text-[11px] font-medium text-slate-500">Espaço</label>
+                <label className="mb-1 block text-2xs font-medium text-slate-500">Espaço</label>
                 <select
                   value={houseId}
                   onChange={(e) => {
@@ -721,7 +721,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
               </div>
 
               <div>
-                <label className="mb-1 block text-[11px] font-medium text-slate-500">Título</label>
+                <label className="mb-1 block text-2xs font-medium text-slate-500">Título</label>
                 <input
                   type="text"
                   required
@@ -741,7 +741,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
               {type === 'task' && (
                 <>
                   <div>
-                    <label className="mb-1 block text-[11px] font-medium text-slate-500">
+                    <label className="mb-1 block text-2xs font-medium text-slate-500">
                       Descrição (Opcional)
                     </label>
                     <textarea
@@ -755,7 +755,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
 
                   {/* ETAPAS / CHECKLIST */}
                   <div className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50/70 p-3">
-                    <label className="block text-[11px] font-semibold text-slate-600">
+                    <label className="block text-2xs font-semibold text-slate-600">
                       Etapas / Checklist (Opcional)
                     </label>
 
@@ -805,7 +805,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
 
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="mb-1 block text-[11px] font-medium text-slate-500">Prioridade</label>
+                      <label className="mb-1 block text-2xs font-medium text-slate-500">Prioridade</label>
                       <select
                         value={priority}
                         onChange={(e) => setPriority(e.target.value as any)}
@@ -818,7 +818,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                     </div>
 
                     <div>
-                      <label className="mb-1 block text-[11px] font-medium text-slate-500">Repetição</label>
+                      <label className="mb-1 block text-2xs font-medium text-slate-500">Repetição</label>
                       <select
                         value={recurrence}
                         onChange={(e) => setRecurrence(e.target.value)}
@@ -861,12 +861,12 @@ export const ItemModal: React.FC<ItemModalProps> = ({
 
                   <div>
                     <div className="mb-1 flex items-center justify-between">
-                      <label className="text-[11px] font-medium text-slate-500">Prazo (Opcional)</label>
+                      <label className="text-2xs font-medium text-slate-500">Prazo (Opcional)</label>
                       {dueDate && (
                         <button
                           type="button"
                           onClick={() => setDueDate('')}
-                          className="text-[10px] font-semibold text-red-500 hover:underline"
+                          className="text-3xs font-semibold text-red-500 hover:underline"
                         >
                           Remover
                         </button>
@@ -883,7 +883,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                   {!isSoloSpace && (
                   <>
                   <div>
-                    <p className="mb-1.5 text-[11px] font-medium text-slate-500">
+                    <p className="mb-1.5 text-2xs font-medium text-slate-500">
                       Responsáveis (Selecione um ou mais; nenhum = Qualquer pessoa):
                     </p>
                     <div className="flex flex-wrap gap-1.5">
@@ -923,7 +923,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                   </div>
 
                   <div>
-                    <p className="mb-1.5 text-[11px] font-medium text-slate-500">
+                    <p className="mb-1.5 text-2xs font-medium text-slate-500">
                       Mencionar participantes (eles recebem um alerta):
                     </p>
                     <div className="flex flex-wrap gap-1.5">
@@ -957,7 +957,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                 <>
                   <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-3">
                     <div>
-                      <label className="mb-1.5 block text-[11px] font-semibold text-slate-600">
+                      <label className="mb-1.5 block text-2xs font-semibold text-slate-600">
                         Formato da Lista
                       </label>
                       <div className="grid grid-cols-2 gap-2">
@@ -986,13 +986,13 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between border-t border-slate-200/70 pt-2.5">
-                      <span className="text-[11px] font-semibold text-slate-600">Numeração</span>
-                      <div className="flex gap-1 rounded-xl bg-slate-200/70 p-0.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 pt-2.5">
+                      <span className="text-2xs font-semibold text-slate-600">Numeração</span>
+                      <div className="flex shrink-0 gap-1 rounded-xl bg-slate-200/70 p-0.5">
                         <button
                           type="button"
                           onClick={() => setIsNumbered(false)}
-                          className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-[10px] font-semibold transition ${
+                          className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-3xs font-semibold transition ${
                             !isNumbered ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
                           }`}
                         >
@@ -1001,7 +1001,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                         <button
                           type="button"
                           onClick={() => setIsNumbered(true)}
-                          className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-[10px] font-semibold transition ${
+                          className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-3xs font-semibold transition ${
                             isNumbered ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
                           }`}
                         >
@@ -1023,7 +1023,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
                                   <Square className="h-4 w-4" />
                                 )}
                                 {isNumbered && (
-                                  <span className="text-[11px] font-semibold text-slate-400">
+                                  <span className="text-2xs font-semibold text-slate-400">
                                     {idx + 1}.
                                   </span>
                                 )}
@@ -1091,7 +1091,7 @@ export const ItemModal: React.FC<ItemModalProps> = ({
               {type === 'note' && (
                 <>
                   <div>
-                    <label className="mb-1 block text-[11px] font-medium text-slate-500">Descrição da Nota</label>
+                    <label className="mb-1 block text-2xs font-medium text-slate-500">Descrição da Nota</label>
                     <textarea
                       placeholder="Escreva o conteúdo completo da nota..."
                       rows={6}

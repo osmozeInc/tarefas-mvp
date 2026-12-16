@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import api from '../services/api';
+import { applyFontSize, type FontSize } from '../services/fontSize';
 import { syncPushSubscription } from '../services/push';
 
 export interface User {
@@ -11,20 +12,23 @@ export interface User {
   status_text?: string | null;
   avatar?: string | null;
   theme_color?: string;
+  /** Nulo: a conta nunca escolheu, vale o tamanho salvo no aparelho. */
+  font_size?: FontSize | null;
   notifications_enabled?: boolean;
 }
 
 // Tema de contas novas e de aparelhos sem tema salvo
 export const DEFAULT_THEME = 'indigo';
 
+// swatch: cor fixa da amostra (as classes indigo-* mudam com o tema ativo)
 export const THEME_OPTIONS = [
-  { id: 'indigo', label: 'Índigo', hex: '#4f46e5' },
-  { id: 'orange', label: 'Laranja', hex: '#ea580c' },
-  { id: 'emerald', label: 'Esmeralda', hex: '#059669' },
-  { id: 'blue', label: 'Azul', hex: '#2563eb' },
-  { id: 'rose', label: 'Rubi', hex: '#e11d48' },
-  { id: 'amber', label: 'Âmbar', hex: '#d97706' },
-  { id: 'slate', label: 'Grafite', hex: '#334155' },
+  { id: 'indigo', label: 'Índigo', swatch: 'bg-[#4f46e5]' },
+  { id: 'orange', label: 'Laranja', swatch: 'bg-[#ea580c]' },
+  { id: 'emerald', label: 'Esmeralda', swatch: 'bg-[#059669]' },
+  { id: 'blue', label: 'Azul', swatch: 'bg-[#2563eb]' },
+  { id: 'rose', label: 'Rubi', swatch: 'bg-[#e11d48]' },
+  { id: 'amber', label: 'Âmbar', swatch: 'bg-[#d97706]' },
+  { id: 'slate', label: 'Grafite', swatch: 'bg-[#334155]' },
 ];
 
 export function applyThemeColor(color?: string | null) {
@@ -59,6 +63,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       .then((res) => {
         setUser(res.data);
         applyThemeColor(res.data.theme_color);
+        applyFontSize(res.data.font_size);
         // Só reinscreve se a permissão já foi dada: pedir sem clique é ignorado
         // (iOS/Firefox) ou faz o Chrome bloquear de vez.
         if (res.data.notifications_enabled !== false) {
@@ -73,6 +78,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.setItem('pwa_token', token);
     setUser(userData);
     applyThemeColor(userData.theme_color);
+    applyFontSize(userData.font_size);
     if (userData.notifications_enabled !== false) {
       syncPushSubscription();
     }

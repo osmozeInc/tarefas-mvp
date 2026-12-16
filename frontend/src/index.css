@@ -1,5 +1,33 @@
 @import "tailwindcss";
 
+/*
+ * Tamanho da fonte (data-font-size no <html>, ver services/fontSize.ts).
+ * Escala só os textos, não espaços e ícones: cabe melhor em telas pequenas. Use text-2xs e
+ * text-3xs no lugar de text-[11px] e text-[10px], que não acompanhariam a escolha.
+ */
+@theme {
+  /* Já estão no limite de leitura: crescem na Ampliada, mas não diminuem na Compacta */
+  --text-3xs: calc(0.625rem * max(1, var(--font-scale, 1)));
+  --text-2xs: calc(0.6875rem * max(1, var(--font-scale, 1)));
+  --text-xs: calc(0.75rem * var(--font-scale, 1));
+  --text-sm: calc(0.875rem * var(--font-scale, 1));
+  --text-base: calc(1rem * var(--font-scale, 1));
+  --text-lg: calc(1.125rem * var(--font-scale, 1));
+  --text-xl: calc(1.25rem * var(--font-scale, 1));
+  --text-2xl: calc(1.5rem * var(--font-scale, 1));
+}
+
+html[data-font-size="compact"] {
+  --font-scale: 0.92;
+}
+
+html[data-font-size="large"] {
+  --font-scale: 1.2;
+}
+
+/* Ajustes de layout só na fonte Ampliada: font-large:flex-wrap */
+@custom-variant font-large (html[data-font-size="large"] &);
+
 * {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
@@ -17,6 +45,15 @@ body {
   font-family: system-ui, -apple-system, sans-serif;
 }
 
+body {
+  font-size: var(--text-base);
+}
+
+/* O zoom com dois dedos é liberado; toques rápidos seguidos (Focar, checklist) não dão zoom */
+html {
+  touch-action: manipulation;
+}
+
 #root {
   margin: 0;
   padding: 0;
@@ -30,11 +67,11 @@ body {
   align-items: stretch;
 }
 
-/* Impede que iOS/Android deem zoom ao focar em inputs */
+/* Nunca abaixo de 16px: com menos, o iOS dá zoom ao focar no campo */
 input,
 select,
 textarea {
-  font-size: 16px !important;
+  font-size: max(16px, var(--text-base)) !important;
 }
 
 /* Cor padrão do sistema: índigo da marca */
@@ -137,57 +174,60 @@ html[data-theme="slate"] {
   --color-indigo-950: #020617;
 }
 
-/* Animação de borda giratória ao executar ações em um card */
-@keyframes border-spin {
-  from {
-    transform: translate(-50%, -50%) rotate(0deg);
-  }
-  to {
-    transform: translate(-50%, -50%) rotate(360deg);
-  }
+/*
+ * Card em salvamento (components/SavingFrame.tsx): linha fina na parte reta da borda inferior.
+ * Os dois níveis são grid para o card continuar ocupando a altura da linha nas grades.
+ */
+.saving-frame,
+.saving-frame > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
 }
 
-.card-loading-wrap {
+.saving-frame {
   position: relative;
-  overflow: hidden;
-  border-radius: 1rem;
-  padding: 2px;
 }
 
-.card-loading-wrap::before {
+.saving-frame > div {
+  transition: opacity 150ms ease;
+}
+
+.saving-frame::after {
   content: "";
   position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 260%;
-  aspect-ratio: 1;
-  background: conic-gradient(
-    from 0deg,
-    transparent 0deg 210deg,
-    var(--color-indigo-400) 280deg,
-    var(--color-indigo-600) 360deg
-  );
-  animation: border-spin 1.1s linear infinite;
-  z-index: 0;
-}
-
-.card-loading-inner {
-  position: relative;
-  z-index: 1;
-  border-radius: 14px;
-}
-/* Card dentro da borda giratória: raio acompanha o miolo (1rem - 2px) e o card fica inerte */
-.card-saving {
+  inset: auto 1rem 0;
+  height: 2px;
+  border-radius: 9999px;
+  background:
+    linear-gradient(90deg, transparent, var(--color-indigo-500), transparent) no-repeat 0 0 / 40% 100%,
+    var(--color-indigo-100);
+  opacity: 0;
   pointer-events: none;
+  transition: opacity 150ms ease;
 }
 
-.card-saving > * {
-  border-radius: 14px;
-  opacity: 0.75;
+.saving-frame.is-saving > div {
+  opacity: 0.65;
 }
 
+.saving-frame.is-saving::after {
+  opacity: 1;
+  animation: saving-slide 1.2s ease-in-out infinite;
+}
+
+@keyframes saving-slide {
+  from {
+    background-position: -67% 0, 0 0;
+  }
+  to {
+    background-position: 167% 0, 0 0;
+  }
+}
+
+/* Sem movimento: linha cheia e parada */
 @media (prefers-reduced-motion: reduce) {
-  .card-loading-wrap::before {
-    animation-duration: 4s;
+  .saving-frame.is-saving::after {
+    animation: none;
+    background: var(--color-indigo-400);
   }
 }

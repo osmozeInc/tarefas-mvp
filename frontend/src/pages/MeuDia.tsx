@@ -334,11 +334,11 @@ export const MeuDia: React.FC = () => {
               <SavingFrame key={task.id} saving={isSaving(task)}>
               <div
                 onClick={() => openDetailModal(task)}
-                className={`flex cursor-pointer items-center justify-between gap-2 p-3.5 transition active:scale-[0.99] ${
+                className={`flex cursor-pointer items-center justify-between gap-2 p-3.5 transition active:scale-[0.99] font-large:flex-wrap ${
                   TASK_CARD_CLASSES[visual]
                 }`}
               >
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 font-large:basis-full">
                   <div className="flex items-center gap-1.5">
                     {isInProgress && <Zap className="h-3.5 w-3.5 shrink-0 text-amber-600" />}
                     <p className={`truncate text-sm ${TASK_TITLE_CLASSES[visual]}`}>
@@ -347,13 +347,13 @@ export const MeuDia: React.FC = () => {
                   </div>
 
                   {visual === 'overdue' ? (
-                    <p className="mt-0.5 flex items-center gap-1 text-[11px] font-semibold text-red-500">
+                    <p className="mt-0.5 flex items-center gap-1 text-2xs font-semibold text-red-500">
                       <SpaceIcon icon={task.house?.icon} className="h-3 w-3 shrink-0" />
                       <span className="truncate">{task.house?.name}</span>
                       <span>• Em atraso</span>
                     </p>
                   ) : (
-                    <p className="mt-0.5 flex items-center gap-1 text-[11px] font-medium text-indigo-600">
+                    <p className="mt-0.5 flex items-center gap-1 text-2xs font-medium text-indigo-600">
                       <SpaceIcon icon={task.house?.icon} className="h-3 w-3 shrink-0" />
                       <span className="truncate">{task.house?.name}</span>
                       {task.due_date && (
@@ -365,7 +365,7 @@ export const MeuDia: React.FC = () => {
 
                 {canWriteIn(task.house_id) && (
                 <div
-                  className="flex shrink-0 items-center gap-1.5"
+                  className="flex shrink-0 items-center gap-1.5 font-large:ml-auto"
                   onClick={(e) => e.stopPropagation()}
                 >
                   {isInProgress ? (
@@ -446,7 +446,7 @@ export const MeuDia: React.FC = () => {
                   }`}
                 >
                   <p className="truncate text-sm font-semibold text-slate-800">{item.title}</p>
-                  <p className="mt-1.5 flex items-center gap-1 text-[11px] font-medium text-indigo-600">
+                  <p className="mt-1.5 flex items-center gap-1 text-2xs font-medium text-indigo-600">
                     <SpaceIcon icon={item.house?.icon} className="h-3 w-3 shrink-0" />
                     <span className="truncate">{item.house?.name}</span>
                   </p>

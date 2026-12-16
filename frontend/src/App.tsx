@@ -1,6 +1,8 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
+import { useSwipeNavigation } from './hooks/useSwipeNavigation';
+import { rememberScreen } from './services/bugReport';
 import { ToastHost } from './components/ToastHost';
 import { BottomMenu } from './components/BottomMenu';
 import {
@@ -47,6 +49,10 @@ const RouteSkeleton: React.FC = () => {
 
 const PrivateLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, loading } = useAuth();
+  const { pathname } = useLocation();
+  const { className = '', ...swipeHandlers } = useSwipeNavigation();
+
+  useEffect(() => rememberScreen(pathname), [pathname]);
 
   if (loading) {
     return (
@@ -63,7 +69,9 @@ const PrivateLayout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-start bg-slate-100 shadow-sm">
-      <main className="flex-1">{children}</main>
+      <main className={`flex-1 ${className}`} {...swipeHandlers}>
+        {children}
+      </main>
       <BottomMenu />
       <ToastHost />
     </div>
