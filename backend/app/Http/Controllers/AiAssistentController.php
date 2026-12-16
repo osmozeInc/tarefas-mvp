@@ -420,7 +420,7 @@ class AiAssistentController extends Controller
             ]);
 
             if ($task->type === 'task' && !empty($task->recurrence) && $task->recurrence !== 'none') {
-                $nextDueDate = $this->calculateNextDueDate($task->due_date, $task->recurrence, $validated['client_date'] ?? null);
+                $nextDueDate = $task->nextDueDate($validated['client_date'] ?? null);
 
                 $resetChecklist = collect($task->checklist ?? [])->map(function ($step) {
                     if (is_array($step)) {
@@ -472,46 +472,6 @@ class AiAssistentController extends Controller
         }
 
         return response()->json(['status' => 'updated', 'task' => $task->fresh()]);
-    }
-
-    /**
-     * Próximo prazo de uma recorrente, sempre em data cheia (00:00).
-     * A base é o prazo atual ou "hoje", o que for maior. "Hoje" é a data local do aparelho
-     * (client_date), aceita só se estiver a no máximo 1 dia da data do servidor (UTC);
-     * concluir às 22h em Brasília não pode pular um dia.
-     */
-    private function calculateNextDueDate($currentDueDate, string $recurrence, ?string $clientDate = null): \Carbon\Carbon
-    {
-        $today = now()->startOfDay();
-        if ($clientDate) {
-            $candidate = \Carbon\Carbon::createFromFormat('Y-m-d', $clientDate)->startOfDay();
-            if (abs($candidate->diffInDays($today)) <= 1) {
-                $today = $candidate;
-            }
-        }
-
-        $base = $currentDueDate ? \Carbon\Carbon::parse($currentDueDate)->startOfDay() : $today->copy();
-        if ($base->lt($today)) {
-            $base = $today->copy();
-        }
-
-        if ($recurrence === 'daily') return $base->addDay();
-        if ($recurrence === 'weekdays') return $base->addWeekday();
-        if ($recurrence === 'weekly') return $base->addWeek();
-        if ($recurrence === 'biweekly') return $base->addWeeks(2);
-        if ($recurrence === 'monthly') return $base->addMonth();
-        if ($recurrence === 'yearly') return $base->addYear();
-
-        if (str_starts_with($recurrence, 'custom:')) {
-            $parts = explode(':', $recurrence);
-            $interval = max(1, (int) ($parts[1] ?? 1));
-            $unit = $parts[2] ?? 'days';
-            if ($unit === 'weeks') return $base->addWeeks($interval);
-            if ($unit === 'months') return $base->addMonths($interval);
-            return $base->addDays($interval);
-        }
-
-        return $base->addDay();
     }
 
     public function registerUser(Request $request)

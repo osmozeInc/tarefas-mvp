@@ -35,14 +35,41 @@ export function isUpcomingRecurrence(task: any): boolean {
 }
 
 /**
- * Tarefa com prazo depois de hoje, ainda aberta e fora de foco: exibida de forma mais discreta.
- * Listas e notas não entram (não têm o fluxo de focar/concluir).
+ * Visual discreto de "tarefa futura": só recorrentes, abertas, fora de foco e com vencimento
+ * depois de hoje. Tarefa comum com prazo futuro usa o visual normal, com a data.
  */
 export function isFutureTask(task: any): boolean {
-  if (!isActionableTask(task) || task?.completed_at || task?.in_progress_by) return false;
-  const due = dueDateString(task);
-  return Boolean(due && due > todayDateString());
+  return isActionableTask(task) && !task?.completed_at && isUpcomingRecurrence(task);
 }
+
+export type TaskVisualState = 'completed' | 'focus' | 'overdue' | 'future' | 'normal';
+
+/** Estado que define o visual do card, em ordem de prioridade: o foco vence o atraso. */
+export function getTaskVisualState(task: any): TaskVisualState {
+  if (task?.completed_at) return 'completed';
+  if (task?.in_progress_by) return 'focus';
+  if (isTaskOverdue(task)) return 'overdue';
+  if (isFutureTask(task)) return 'future';
+  return 'normal';
+}
+
+const NORMAL_CARD = 'rounded-2xl border border-slate-200/80 bg-white shadow-2xs';
+
+export const TASK_CARD_CLASSES: Record<TaskVisualState, string> = {
+  completed: NORMAL_CARD,
+  focus: 'rounded-2xl border-2 border-amber-400 bg-amber-50/80 shadow-sm',
+  overdue: 'rounded-2xl border-2 border-red-500 bg-red-50/40 shadow-sm',
+  future: 'rounded-2xl border border-dashed border-slate-300 bg-white/75',
+  normal: NORMAL_CARD,
+};
+
+export const TASK_TITLE_CLASSES: Record<TaskVisualState, string> = {
+  completed: 'font-semibold text-slate-400 line-through',
+  focus: 'font-semibold text-amber-950',
+  overdue: 'font-semibold text-slate-800',
+  future: 'font-medium text-slate-500',
+  normal: 'font-semibold text-slate-800',
+};
 
 /** "dd/mm" a partir do due_date, sem passar por fuso (evita voltar um dia). */
 export function formatDueShort(task: any): string {

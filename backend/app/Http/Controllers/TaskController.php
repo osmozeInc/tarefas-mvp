@@ -107,6 +107,7 @@ class TaskController extends Controller
     {
         Gate::authorize('interact', $house);
 
+        $data = $request->validate(['client_date' => 'nullable|date_format:Y-m-d']);
         $isCompleting = is_null($task->completed_at);
 
         $task->update([
@@ -116,14 +117,6 @@ class TaskController extends Controller
 
         // Se a tarefa foi concluída e possui recorrência, agenda a próxima automaticamente
         if ($isCompleting && $task->recurrence !== 'none') {
-            $baseDate = $task->due_date ? $task->due_date->copy() : now();
-            $nextDueDate = match ($task->recurrence) {
-                'daily' => $baseDate->addDay(),
-                'weekly' => $baseDate->addWeek(),
-                'monthly' => $baseDate->addMonth(),
-                default => null,
-            };
-
             $nextTask = $house->tasks()->create([
                 'created_by' => $task->created_by,
                 'assigned_to' => $task->assigned_to,
@@ -131,7 +124,7 @@ class TaskController extends Controller
                 'description' => $task->description,
                 'priority' => $task->priority,
                 'recurrence' => $task->recurrence,
-                'due_date' => $nextDueDate,
+                'due_date' => $task->nextDueDate($data['client_date'] ?? null),
             ]);
 
             $nextTask->mentionedUsers()->sync($task->mentionedUsers()->pluck('users.id'));

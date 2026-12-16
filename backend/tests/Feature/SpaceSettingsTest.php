@@ -106,7 +106,8 @@ class SpaceSettingsTest extends TestCase
         $this->complete($task, '2026-11-01')->assertOk();
 
         $next = Task::where('id', '!=', $task->id)->sole();
-        $this->assertSame('2026-12-20', $next->due_date->format('Y-m-d'));
+        // Cadência semanal de 01/12: 08, 15... O primeiro prazo depois de hoje (13) é 15
+        $this->assertSame('2026-12-15', $next->due_date->format('Y-m-d'));
     }
 
     public function test_completing_early_keeps_the_schedule(): void

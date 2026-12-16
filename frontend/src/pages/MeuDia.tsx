@@ -9,7 +9,6 @@ import {
   ListChecks,
   StickyNote,
   Zap,
-  Clock,
   ChevronDown,
   ChevronUp,
 } from 'lucide-react';
@@ -31,7 +30,9 @@ import {
   buildStatusPatch,
   isActionableTask,
   isTaskOverdue,
-  isFutureTask,
+  getTaskVisualState,
+  TASK_CARD_CLASSES,
+  TASK_TITLE_CLASSES,
   formatDueShort,
   isUpcomingRecurrence,
   todayDateString,
@@ -325,57 +326,39 @@ export const MeuDia: React.FC = () => {
             ? sortedTasksByPriority
             : sortedTasksByPriority.slice(0, TASKS_PREVIEW_LIMIT)
           ).map((task: any) => {
-            const isInProgress = Boolean(task.in_progress_by);
-            const isOverdue = isTaskOverdue(task);
-            const isFuture = isFutureTask(task);
+            // Recorrentes futuras não chegam aqui (isUpcomingRecurrence): só foco, atraso ou normal
+            const visual = getTaskVisualState(task);
+            const isInProgress = visual === 'focus';
 
             return (
               <SavingFrame key={task.id} saving={isSaving(task)}>
               <div
                 onClick={() => openDetailModal(task)}
                 className={`flex cursor-pointer items-center justify-between gap-2 p-3.5 transition active:scale-[0.99] ${
-                  isOverdue
-                    ? 'rounded-2xl border-2 border-red-500 bg-red-50/40 shadow-sm'
-                    : isInProgress
-                    ? 'rounded-2xl border-2 border-amber-400 bg-amber-50/80 shadow-sm'
-                    : isFuture
-                    ? 'rounded-2xl border border-dashed border-slate-300 bg-white/75'
-                    : 'rounded-2xl border border-slate-200/80 bg-white shadow-2xs'
+                  TASK_CARD_CLASSES[visual]
                 }`}
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
                     {isInProgress && <Zap className="h-3.5 w-3.5 shrink-0 text-amber-600" />}
-                    <p
-                      className={`truncate text-sm font-semibold ${
-                        isInProgress && !isOverdue
-                          ? 'text-amber-950'
-                          : isFuture
-                          ? 'font-medium text-slate-500'
-                          : 'text-slate-800'
-                      }`}
-                    >
+                    <p className={`truncate text-sm ${TASK_TITLE_CLASSES[visual]}`}>
                       {task.title}
                     </p>
                   </div>
 
-                  {isOverdue ? (
+                  {visual === 'overdue' ? (
                     <p className="mt-0.5 flex items-center gap-1 text-[11px] font-semibold text-red-500">
                       <SpaceIcon icon={task.house?.icon} className="h-3 w-3 shrink-0" />
                       <span className="truncate">{task.house?.name}</span>
                       <span>• Em atraso</span>
                     </p>
-                  ) : isFuture ? (
-                    <p className="mt-0.5 flex items-center gap-1 text-[11px] font-medium text-slate-400">
-                      <SpaceIcon icon={task.house?.icon} className="h-3 w-3 shrink-0" />
-                      <span className="truncate">{task.house?.name}</span>
-                      <Clock className="ml-0.5 h-3 w-3 shrink-0" />
-                      <span className="shrink-0">Tarefa futura · {formatDueShort(task)}</span>
-                    </p>
                   ) : (
                     <p className="mt-0.5 flex items-center gap-1 text-[11px] font-medium text-indigo-600">
                       <SpaceIcon icon={task.house?.icon} className="h-3 w-3 shrink-0" />
                       <span className="truncate">{task.house?.name}</span>
+                      {task.due_date && (
+                        <span className="shrink-0 text-slate-500">• Prazo {formatDueShort(task)}</span>
+                      )}
                     </p>
                   )}
                 </div>
@@ -394,15 +377,6 @@ export const MeuDia: React.FC = () => {
                     >
                       <Pause className="h-3.5 w-3.5" />
                     </button>
-                  ) : isFuture ? (
-                    <button
-                      type="button"
-                      onClick={() => handleAction('start_progress', task.id)}
-                      className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-                      title="Focar nesta tarefa"
-                    >
-                      <Play className="h-3.5 w-3.5" />
-                    </button>
                   ) : (
                     <button
                       type="button"
@@ -413,29 +387,18 @@ export const MeuDia: React.FC = () => {
                       <Play className="h-3 w-3" /> Focar
                     </button>
                   )}
-                  {isFuture ? (
-                    <button
-                      type="button"
-                      onClick={() => setCompletingTask(task)}
-                      className="rounded-lg p-1.5 text-slate-400 hover:bg-emerald-50 hover:text-emerald-600"
-                      title="Concluir antes do prazo"
-                    >
-                      <CheckCircle2 className="h-4 w-4" />
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => setCompletingTask(task)}
-                      className={`flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold ${
-                        isInProgress
-                          ? 'bg-amber-600 text-white hover:bg-amber-700'
-                          : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                      }`}
-                      title="Concluir tarefa"
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5" /> Concluir
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => setCompletingTask(task)}
+                    className={`flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold ${
+                      isInProgress
+                        ? 'bg-amber-600 text-white hover:bg-amber-700'
+                        : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                    }`}
+                    title="Concluir tarefa"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" /> Concluir
+                  </button>
                 </div>
                 )}
               </div>

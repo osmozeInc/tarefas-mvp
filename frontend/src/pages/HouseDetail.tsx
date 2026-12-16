@@ -37,7 +37,9 @@ import {
   buildStatusPatch,
   isActionableTask,
   isTaskOverdue,
-  isFutureTask,
+  getTaskVisualState,
+  TASK_CARD_CLASSES,
+  TASK_TITLE_CLASSES,
   formatDueShort,
   todayDateString,
   type TaskStatusAction,
@@ -714,9 +716,9 @@ export const HouseDetail: React.FC = () => {
               {sortedTasksOnly.length > 0 && (
                 <div className="space-y-2">
                   {sortedTasksOnly.map((task) => {
-                    const isInProgress = Boolean(task.in_progress_by && !task.completed_at);
-                    const isOverdue = isTaskOverdue(task);
-                    const isFuture = isFutureTask(task);
+                    const visual = getTaskVisualState(task);
+                    const isInProgress = visual === 'focus';
+                    const isFuture = visual === 'future';
                     const assigneeNames =
                       Array.isArray(task.assignees) && task.assignees.length > 0
                         ? task.assignees.map((a: any) => a.nickname || a.name).join(', ')
@@ -727,27 +729,13 @@ export const HouseDetail: React.FC = () => {
                       <div
                         onClick={() => openDetailModal(task)}
                         className={`flex cursor-pointer items-center justify-between gap-3 p-3.5 transition active:scale-[0.99] ${
-                          isOverdue
-                            ? 'rounded-2xl border-2 border-red-500 bg-red-50/40 shadow-2xs'
-                            : isInProgress
-                            ? 'rounded-2xl border-2 border-amber-300 bg-amber-50/90 shadow-2xs'
-                            : isFuture
-                            ? 'rounded-2xl border border-dashed border-slate-300 bg-white/75'
-                            : 'rounded-2xl border border-slate-200/80 bg-white shadow-2xs'
+                          TASK_CARD_CLASSES[visual]
                         }`}
                       >
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5">
                             {isInProgress && <Zap className="h-3.5 w-3.5 shrink-0 text-amber-600" />}
-                            <p
-                              className={`truncate text-sm font-semibold ${
-                                task.completed_at
-                                  ? 'line-through text-slate-400'
-                                  : isFuture
-                                  ? 'font-medium text-slate-500'
-                                  : 'text-slate-800'
-                              }`}
-                            >
+                            <p className={`truncate text-sm ${TASK_TITLE_CLASSES[visual]}`}>
                               {task.title}
                             </p>
                           </div>
@@ -756,7 +744,7 @@ export const HouseDetail: React.FC = () => {
                             <p className="mt-0.5 truncate text-[11px] text-slate-400">
                               Concluída por {task.completer?.nickname || task.completer?.name || 'Usuário'}
                             </p>
-                          ) : isOverdue ? (
+                          ) : visual === 'overdue' ? (
                             <p className="mt-0.5 text-[11px] font-semibold text-red-500">
                               Em atraso
                             </p>
@@ -829,7 +817,11 @@ export const HouseDetail: React.FC = () => {
                                   <button
                                     type="button"
                                     onClick={() => setCompletingTask(task)}
-                                    className="flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+                                    className={`flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold ${
+                                      isInProgress
+                                        ? 'bg-amber-600 text-white hover:bg-amber-700'
+                                        : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                                    }`}
                                   >
                                     <CheckCircle2 className="h-3.5 w-3.5" /> Concluir
                                   </button>
